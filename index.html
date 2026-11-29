@@ -43,6 +43,16 @@
   color-scheme:dark;
 }
 *,*::before,*::after{box-sizing:border-box}
+.imp-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.imp-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.imp-row:first-child{border-top:0}
+.imp-row .imp-main{min-width:0;display:flex;flex-direction:column}
+.imp-row .imp-desc{overflow-wrap:anywhere;font-weight:600}
+.imp-row .imp-val{font-weight:700;white-space:nowrap}
+.imp-row .imp-val.in{color:var(--ok)}
+.imp-row select{grid-column:2 / 4;height:40px}
+.imp-row.off .imp-main,.imp-row.off .imp-val{opacity:.55}
+
 [hidden]{display:none!important}
 .nw{white-space:nowrap}
 table.wrap th,table.wrap td{white-space:normal}
@@ -392,6 +402,23 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
     <div id="g-mes" class="view">
       <section class="card" id="g-resumo"></section>
 
+      <section class="card" id="imp-card">
+        <div class="row-between">
+          <div style="min-width:0"><h2>Importar extrato</h2><p class="muted small" style="margin:0">Baixe o extrato ou a fatura no app do banco (CSV ou OFX) e escolha o arquivo aqui. O app lê, sugere as categorias e você confere antes de salvar.</p></div>
+        </div>
+        <div class="btn-row"><button class="btn soft" id="imp-pick" type="button">Escolher arquivo</button></div>
+        <input id="imp-file" type="file" accept=".csv,.ofx,.txt,text/csv,text/plain,application/x-ofx" hidden>
+        <p id="imp-erro" class="small" style="color:var(--bad)" hidden></p>
+        <div id="imp-box" hidden>
+          <div id="imp-resumo" class="small"></div>
+          <div class="field" id="imp-conv-box"><label for="imp-conv">No seu arquivo, os gastos aparecem como números…</label>
+            <select id="imp-conv"><option value="neg">Negativos (ex.: -45,90)</option><option value="pos">Positivos (ex.: 45,90)</option></select>
+            <span class="hint">Extratos de conta costumam trazer gastos negativos. Faturas de cartão costumam trazer positivos.</span></div>
+          <ul class="imp-list" id="imp-lista"></ul>
+          <div class="btn-row"><button class="btn primary" id="imp-ok" type="button">Importar</button><button class="btn" id="imp-cancel" type="button">Cancelar</button></div>
+        </div>
+      </section>
+
       <div class="row-between">
         <h2>Lançamentos do mês</h2>
         <button class="btn primary" id="tx-add" type="button">Adicionar</button>
@@ -731,6 +758,27 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
       <section class="card">
         <h2>Onde seus dados ficam</h2>
         <p id="sync-card" class="small"></p>
+        <div id="fb-box" class="fb-box" style="display:flex;flex-direction:column;gap:10px;margin-top:6px;padding-top:12px;border-top:1px solid var(--line)">
+          <h3 style="margin:0">Nuvem própria (opcional)</h3>
+          <div id="fb-s0" class="fb-s" hidden style="display:flex;flex-direction:column;gap:10px">
+            <p class="muted small" style="margin:0">Para guardar seus dados online e abrir em outros aparelhos, crie um projeto gratuito no Firebase (o guia explica) e cole aqui a configuração que ele mostra.</p>
+            <div class="field"><label for="fb-cfg-txt">Configuração do Firebase</label><textarea id="fb-cfg-txt" rows="5" placeholder='const firebaseConfig = {&#10;  apiKey: "AIza...",&#10;  projectId: "meu-projeto",&#10;  ...&#10;};' autocapitalize="off" autocomplete="off" spellcheck="false"></textarea></div>
+            <p id="fb-cfg-err" class="small" style="color:var(--bad);margin:0" hidden></p>
+            <div class="btn-row"><button class="btn soft" id="fb-cfg-save" type="button">Salvar configuração</button></div>
+          </div>
+          <div id="fb-s1" class="fb-s" hidden style="display:flex;flex-direction:column;gap:10px">
+            <div class="field"><label for="fb-email">E-mail</label><input id="fb-email" type="email" autocomplete="username" autocapitalize="off" inputmode="email"></div>
+            <div class="field"><label for="fb-pass">Senha</label><input id="fb-pass" type="password" autocomplete="current-password"><span class="hint">Mínimo de 6 caracteres. Ao entrar, vale a versão mais recente entre este aparelho e a nuvem. Faça um backup antes.</span></div>
+            <div class="btn-row"><button class="btn primary" id="fb-in" type="button">Entrar</button><button class="btn soft" id="fb-up" type="button">Criar conta</button></div>
+            <div class="btn-row"><button class="btn" id="fb-reset" type="button">Esqueci a senha</button><button class="btn" id="fb-cfg-del" type="button">Trocar configuração</button></div>
+          </div>
+          <div id="fb-s2" class="fb-s" hidden style="display:flex;flex-direction:column;gap:10px">
+            <p class="small" style="margin:0">Conectado como <strong id="fb-who"></strong>. Entre com o mesmo e-mail em outro aparelho para ver os mesmos dados.</p>
+            <div class="btn-row"><button class="btn" id="fb-out" type="button">Sair da conta</button></div>
+          </div>
+          <p id="fb-msg" class="small" style="margin:0" hidden></p>
+        </div>
+
       </section>
       <section class="card">
         <h2>Exportar</h2>
@@ -1899,6 +1947,198 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
         '<button class="btn danger' + (conf ? ' confirm' : '') + '" type="button" data-act="excluir">' + (conf ? 'Confirmar exclusão' : 'Excluir') + '</button></div></li>';
     }).join('') + '</ul>';
   }
+
+  /* ---------- Gastos: importar extrato ---------- */
+  /*IMP*/
+  var IMP_RULES = [
+    ['Assinaturas', /netflix|spotify|disney|\bhbo\b|\bmax\b|prime video|youtube|deezer|globoplay|apple\.com|icloud|google (one|storage)|paramount|crunchyroll|assinatura/],
+    ['Restaurantes e delivery', /ifood|rappi|uber ?eats|restaurante|lanchonete|burger|mcdonald|pizza|padaria|cafeteria|\bcafe\b|sorvete|churrasc|sushi|subway|habib/],
+    ['Mercado', /supermerc|mercado(?! ?livre)|atacad|assai|carrefour|\bextra\b|pao de acucar|hortifruti|sacolao|acougue|\bdia\b|makro|sams club/],
+    ['Transporte', /\buber\b|\b99\b|99 ?pop|posto|combustivel|\bshell\b|ipiranga|estaciona|pedagio|sem parar|conectcar|onibus|\bmetro\b|bilhete unico|cptm|gasolina|oficina|mecanica|seguro auto/],
+    ['Saúde', /farmacia|drogaria|\bdroga\b|raia|pacheco|pague menos|unimed|hospital|clinica|laboratorio|dentista|plano de saude|amil|hapvida|sulamerica/],
+    ['Educação', /escola|faculdade|universidade|\bcurso\b|udemy|alura|coursera|livraria|colegio/],
+    ['Moradia', /aluguel|condominio|\benel\b|cpfl|\blight\b|sabesp|copel|cemig|energia|\bagua\b|\bgas\b|comgas|internet|\bvivo\b|\bclaro\b|\btim\b|\boi\b|\bnet\b|iptu/],
+    ['Compras', /amazon|mercado ?livre|shopee|magalu|magazine|americanas|shein|aliexpress|renner|c&a|riachuelo|zara|casas bahia|leroy|kabum/],
+    ['Lazer', /cinema|ingresso|steam|playstation|xbox|nintendo|\bshow\b|viagem|hotel|airbnb|decolar|latam|\bgol\b|\bazul\b|academia|smartfit|parque/]
+  ];
+  var IMP_IGN = /saldo (anterior|do dia|final|inicial|total)|pagamento (de )?fatura|pgto fatura|fatura (do )?cartao|pagamento recebido|pagamento on ?line|aplicacao|resgate/;
+  function impNorm(s){ s = String(s == null ? '' : s).toLowerCase(); try{ s = s.normalize('NFD').replace(/[̀-ͯ]/g,''); }catch(e){} return s.replace(/\s+/g,' ').trim(); }
+  function impCat(desc,tipo){
+    var n = impNorm(desc);
+    if(IMP_IGN.test(n)) return {cat:'Outros', ign:true};
+    if(tipo === 'receita') return {cat:(/salario|folha|proventos|pagto sal/.test(n) ? 'Salário' : 'Outros'), ign:false};
+    for(var i = 0; i < IMP_RULES.length; i++){ if(IMP_RULES[i][1].test(n)) return {cat:IMP_RULES[i][0], ign:false}; }
+    return {cat:'Outros', ign:false};
+  }
+  function impNum(x){
+    var s = String(x == null ? '' : x).trim(); if(!s) return NaN;
+    var neg = /^\(.*\)$/.test(s) || /-/.test(s) || /\bD\b$/.test(s);
+    s = s.replace(/[^\d.,]/g,''); if(!/\d/.test(s)) return NaN;
+    var lc = s.lastIndexOf(','), ld = s.lastIndexOf('.');
+    if(lc >= 0 && ld >= 0){ s = lc > ld ? s.replace(/\./g,'').replace(',','.') : s.replace(/,/g,''); }
+    else if(lc >= 0){ s = s.replace(/\./g,'').replace(',','.'); }
+    else if(ld >= 0 && /^\d{1,3}(\.\d{3})+$/.test(s)){ s = s.replace(/\./g,''); }
+    var v = parseFloat(s); if(isNaN(v)) return NaN;
+    return neg ? -Math.abs(v) : v;
+  }
+  function impDate(s){
+    s = String(s == null ? '' : s).trim(); var m, y, mo, d, now = new Date();
+    if((m = /(\d{4})-(\d{2})-(\d{2})/.exec(s)) || (m = /^(\d{4})(\d{2})(\d{2})/.exec(s))){ y = +m[1]; mo = +m[2]; d = +m[3]; }
+    else if((m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s))){ d = +m[1]; mo = +m[2]; y = +m[3]; }
+    else if((m = /(\d{1,2})\/(\d{1,2})\/(\d{2})\b/.exec(s))){ d = +m[1]; mo = +m[2]; y = 2000 + (+m[3]); }
+    else if((m = /^(\d{1,2})\/(\d{1,2})$/.exec(s))){ d = +m[1]; mo = +m[2]; y = now.getFullYear(); if(mo > now.getMonth() + 1) y--; }
+    else return null;
+    if(mo < 1 || mo > 12 || d < 1 || d > 31 || y < 2000 || y > 2100) return null;
+    return {ym:y + '-' + (mo < 10 ? '0' : '') + mo, dia:d};
+  }
+  function impRows(text,sep){
+    var rows = [], row = [], cell = '', q = false;
+    for(var i = 0; i < text.length; i++){
+      var c = text.charAt(i);
+      if(q){ if(c === '"'){ if(text.charAt(i+1) === '"'){ cell += '"'; i++; } else q = false; } else cell += c; }
+      else if(c === '"'){ q = true; }
+      else if(c === sep){ row.push(cell); cell = ''; }
+      else if(c === '\n' || c === '\r'){ if(c === '\r' && text.charAt(i+1) === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+      else cell += c;
+    }
+    if(cell !== '' || row.length){ row.push(cell); rows.push(row); }
+    return rows.filter(function(r){ return r.some(function(c){ return String(c).trim() !== ''; }); });
+  }
+  function impCsv(text){
+    text = text.replace(/^﻿/,'');
+    var head = text.split(/\r?\n/).slice(0,8).join('\n'), sep = ';', best = -1;
+    [';',',','\t'].forEach(function(c){ var n = head.split(c).length - 1; if(n > best){ best = n; sep = c; } });
+    var rows = impRows(text,sep), out = [], h = -1, cols = null, i;
+    for(i = 0; i < Math.min(rows.length,25) && h < 0; i++){
+      var nn = rows[i].map(impNorm);
+      var hasD = nn.some(function(x){ return /^(data|date|dt)\b/.test(x); });
+      var hasV = nn.some(function(x){ return /valor|amount|quantia|debito|credito/.test(x); });
+      if(hasD && hasV) h = i;
+    }
+    if(h >= 0){
+      var hn = rows[h].map(impNorm); cols = {date:-1, desc:[], val:-1, deb:-1, cre:-1};
+      hn.forEach(function(x,j){
+        if(cols.date < 0 && /^(data|date|dt)\b/.test(x)) cols.date = j;
+        else if(/saldo/.test(x)) return;
+        else if(/^(debito|saida)|\bdebito\b/.test(x)) cols.deb = j;
+        else if(/^(credito|entrada)|\bcredito\b/.test(x)) cols.cre = j;
+        else if(cols.val < 0 && /valor|amount|quantia/.test(x)) cols.val = j;
+        else if(/descri|histor|lancamento|title|titulo|estabelec|memo|nome|detalh/.test(x)) cols.desc.push(j);
+      });
+      if(!cols.desc.length){ hn.forEach(function(x,j){ if(j !== cols.date && j !== cols.val && j !== cols.deb && j !== cols.cre && !/saldo/.test(x) && !cols.desc.length) cols.desc.push(j); }); }
+    }
+    for(i = (h >= 0 ? h + 1 : 0); i < rows.length; i++){
+      var r = rows[i], dt = null, desc = '', raw = NaN, tipo = null, j;
+      if(cols){
+        dt = impDate(r[cols.date]);
+        desc = cols.desc.map(function(k){ return String(r[k] || '').trim(); }).filter(function(x,ix,a){ return x && a.indexOf(x) === ix; }).join(' - ');
+        if(cols.val >= 0) raw = impNum(r[cols.val]);
+        else {
+          var dv = cols.deb >= 0 ? impNum(r[cols.deb]) : NaN, cv = cols.cre >= 0 ? impNum(r[cols.cre]) : NaN;
+          if(!isNaN(dv) && dv !== 0){ raw = Math.abs(dv); tipo = 'despesa'; } else if(!isNaN(cv) && cv !== 0){ raw = Math.abs(cv); tipo = 'receita'; }
+        }
+      } else {
+        var cand = -1;
+        for(j = 0; j < r.length; j++){ if(!dt){ var d2 = impDate(r[j]); if(d2){ dt = d2; continue; } } if(!isNaN(impNum(r[j])) && /\d/.test(r[j]) && !/[a-z]{3,}/i.test(r[j])) cand = j; else if(String(r[j]).trim().length > desc.length) desc = String(r[j]).trim(); }
+        if(cand >= 0) raw = impNum(r[cand]);
+      }
+      if(!dt || isNaN(raw) || raw === 0) continue;
+      out.push({ym:dt.ym, dia:dt.dia, desc:desc || 'Sem descrição', raw:raw, tipo:tipo});
+    }
+    return out;
+  }
+  function impOfx(text){
+    var out = [], re = /<STMTTRN>([\s\S]*?)(?=<\/STMTTRN>|<STMTTRN>|<\/BANKTRANLIST>|$)/gi, m;
+    function tag(b,t){ var r = new RegExp('<' + t + '>([^<\\r\\n]*)','i').exec(b); return r ? r[1].trim() : ''; }
+    while((m = re.exec(text))){
+      var b = m[1], dt = impDate(tag(b,'DTPOSTED')), raw = impNum(tag(b,'TRNAMT').replace(/^\+/,''));
+      if(!dt || isNaN(raw) || raw === 0) continue;
+      out.push({ym:dt.ym, dia:dt.dia, desc:tag(b,'MEMO') || tag(b,'NAME') || 'Sem descrição', raw:raw, tipo:raw < 0 ? 'despesa' : 'receita'});
+    }
+    return out;
+  }
+  function impParse(text){
+    var isOfx = /<OFX>|<STMTTRN>/i.test(text);
+    var items = isOfx ? impOfx(text) : impCsv(text);
+    var explicit = isOfx || (items.length > 0 && items.every(function(x){ return x.tipo; }));
+    return {items:items, explicit:explicit, conv:items.some(function(x){ return x.raw < 0; }) ? 'neg' : 'pos'};
+  }
+  function impBuild(items,conv,existing){
+    var cnt = {};
+    (existing || []).forEach(function(t){ if(t.exemplo) return; var k = t.tipo + '|' + t.mes + '|' + impNorm(t.desc) + '|' + (+t.valor).toFixed(2); cnt[k] = (cnt[k] || 0) + 1; });
+    return items.map(function(x){
+      var tipo = x.tipo || (conv === 'neg' ? (x.raw < 0 ? 'despesa' : 'receita') : (x.raw > 0 ? 'despesa' : 'receita'));
+      var valor = Math.round(Math.abs(x.raw) * 100) / 100, c = impCat(x.desc,tipo);
+      var k = tipo + '|' + x.ym + '|' + impNorm(x.desc.slice(0,60)) + '|' + valor.toFixed(2), dup = false;
+      if(cnt[k] > 0){ cnt[k]--; dup = true; }
+      return {sel:!dup && !c.ign, ym:x.ym, dia:x.dia, desc:x.desc.slice(0,60), valor:valor, tipo:tipo, cat:c.cat, dup:dup, ign:c.ign};
+    });
+  }
+  /*ENDIMP*/
+  var imp = {parsed:null, rows:[]};
+  function impShowErr(msg){ var e = $('imp-erro'); e.textContent = msg || ''; e.hidden = !msg; }
+  function impClose(){ imp.parsed = null; imp.rows = []; $('imp-box').hidden = true; $('imp-file').value = ''; }
+  function impCatsFor(tipo){ return tipo === 'receita' ? CATS_R : CATS_D.map(function(c){ return c[0]; }); }
+  function impRender(){
+    var rows = imp.rows, sel = rows.filter(function(r){ return r.sel; });
+    var d = sel.filter(function(r){ return r.tipo === 'despesa'; }).reduce(function(a,r){ return a + r.valor; },0);
+    var g = sel.filter(function(r){ return r.tipo === 'receita'; }).reduce(function(a,r){ return a + r.valor; },0);
+    var dups = rows.filter(function(r){ return r.dup; }).length, igns = rows.filter(function(r){ return r.ign && !r.dup; }).length;
+    var txt = '<strong>' + rows.length + '</strong> linhas lidas · <strong>' + sel.length + '</strong> marcadas para importar (gastos ' + brl.format(d) + ', receitas ' + brl.format(g) + ').';
+    if(dups) txt += ' ' + dups + ' já estavam lançadas e vieram desmarcadas.';
+    if(igns) txt += ' ' + igns + ' parecem pagamento de fatura, saldo ou aplicação e vieram desmarcadas para não contar em dobro.';
+    $('imp-resumo').innerHTML = txt;
+    $('imp-conv-box').hidden = !!(imp.parsed && imp.parsed.explicit);
+    var shown = rows.slice(0,400);
+    $('imp-lista').innerHTML = shown.map(function(r,i){
+      var opts = impCatsFor(r.tipo).map(function(c){ return '<option' + (c === r.cat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('');
+      var dd = (r.dia < 10 ? '0' : '') + r.dia + '/' + r.ym.slice(5,7);
+      return '<li class="imp-row' + (r.sel ? '' : ' off') + '"><input type="checkbox" data-ii="' + i + '"' + (r.sel ? ' checked' : '') + ' aria-label="Importar esta linha">' +
+        '<div class="imp-main"><span class="imp-desc">' + esc(r.desc) + '</span><span class="small muted">' + dd + (r.dup ? ' · já lançado' : '') + (r.ign && !r.dup ? ' · parece fatura/saldo' : '') + '</span></div>' +
+        '<div class="imp-val num ' + (r.tipo === 'receita' ? 'in' : '') + '">' + (r.tipo === 'receita' ? '+ ' : '− ') + brl.format(r.valor) + '</div>' +
+        '<select data-ic="' + i + '" aria-label="Categoria">' + opts + '</select></li>';
+    }).join('') + (rows.length > shown.length ? '<li class="small muted" style="padding-top:10px">Mostrando as primeiras ' + shown.length + ' linhas. Importe e repita com o restante do arquivo.</li>' : '');
+    $('imp-ok').textContent = 'Importar ' + sel.length + (sel.length === 1 ? ' lançamento' : ' lançamentos');
+    $('imp-ok').disabled = !sel.length;
+  }
+  function impRebuild(){
+    imp.rows = impBuild(imp.parsed.items, $('imp-conv').value, state.tx);
+    impRender();
+  }
+  function impDecode(buf){
+    var t = ''; try{ t = new TextDecoder('utf-8').decode(buf); }catch(e){ return ''; }
+    if(t.indexOf('\uFFFD') >= 0){ try{ t = new TextDecoder('windows-1252').decode(buf); }catch(e){} }
+    return t;
+  }
+  $('imp-pick').addEventListener('click',function(){ $('imp-file').click(); });
+  $('imp-file').addEventListener('change',function(){
+    var f = this.files && this.files[0]; if(!f) return; impShowErr('');
+    if(f.size > 5 * 1024 * 1024){ impShowErr('Arquivo grande demais (limite de 5 MB).'); return; }
+    var rd = new FileReader();
+    rd.onerror = function(){ impShowErr('Não consegui ler o arquivo. Tente de novo.'); };
+    rd.onload = function(){
+      var p = impParse(impDecode(rd.result));
+      if(!p.items.length){ impClose(); impShowErr('Não encontrei lançamentos nesse arquivo. Use o extrato em CSV ou OFX baixado no app ou site do banco.'); return; }
+      imp.parsed = p; $('imp-conv').value = p.conv; $('imp-box').hidden = false; impRebuild();
+    };
+    rd.readAsArrayBuffer(f);
+  });
+  $('imp-conv').addEventListener('change',impRebuild);
+  $('imp-lista').addEventListener('change',function(e){
+    var t = e.target, i;
+    if(t.hasAttribute('data-ii')){ i = +t.getAttribute('data-ii'); imp.rows[i].sel = t.checked; impRender(); }
+    else if(t.hasAttribute('data-ic')){ i = +t.getAttribute('data-ic'); imp.rows[i].cat = t.value; }
+  });
+  $('imp-cancel').addEventListener('click',function(){ impClose(); impShowErr(''); });
+  $('imp-ok').addEventListener('click',function(){
+    var sel = imp.rows.filter(function(r){ return r.sel; }); if(!sel.length) return;
+    sel.forEach(function(r){ state.tx.push({id:uid(),tipo:r.tipo,desc:r.desc,valor:r.valor,cat:r.cat,mes:r.ym,rec:false,exemplo:false}); });
+    state.tx = state.tx.filter(function(t){ return !t.exemplo; });
+    logEv('Importou ' + sel.length + ' lançamentos de extrato');
+    var last = sel.map(function(r){ return r.ym; }).sort().pop();
+    impClose(); save(); if(last) ui.ym = last; renderAll(); toast(sel.length + ' lançamentos importados');
+  });
+
   /* ---------- Mais: patrimônio, atividade, ajuda, dados ---------- */
   var dl = null;
   var atForm = $('at-form');
@@ -2060,7 +2300,7 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
     var el = $('sync-card'); if(!el) return;
     var hora = cloud.last ? ' Última sincronização às ' + new Date(cloud.last).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) + '.' : '';
     var m = {
-      local:'Seus dados ficam salvos só neste aparelho, dentro do app. Se você limpar os dados do navegador, desinstalar o app ou trocar de aparelho, eles não acompanham. Use Exportar ou o backup em texto de vez em quando.',
+      local:'Seus dados ficam salvos só neste aparelho, dentro do app. Se você limpar os dados do navegador, desinstalar o app ou trocar de aparelho, eles não acompanham. Para sincronizar entre aparelhos, ative a nuvem logo abaixo. Use Exportar ou o backup em texto de vez em quando.',
       conn:'Conectando à sua conta para guardar uma cópia dos dados.',
       ok:'Seus dados estão salvos neste navegador e em uma área privada da sua conta. Ao abrir o app em outro aparelho com a mesma conta, tudo aparece lá. Quem recebe o link do app não vê seus dados.' + hora,
       pend:'Enviando suas alterações para a sua conta.',
@@ -2100,6 +2340,151 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
     if(state.updatedAt > 0){ if(!cloud.busy && !cloud.dirty) cloudQueue(); else setSync('pend'); }
     else setSync('ok');
   }
+  /* ---------- Nuvem própria (Firebase, via REST) ---------- */
+  /*FB*/
+  var FBK_CFG = 'mapa-fb-cfg', FBK_AUTH = 'mapa-fb-auth';
+  var fb = {cfg:null, auth:null};
+  var FB_ERR = {
+    EMAIL_EXISTS:'Esse e-mail já tem conta. Use Entrar.', INVALID_LOGIN_CREDENTIALS:'E-mail ou senha incorretos.', INVALID_PASSWORD:'E-mail ou senha incorretos.',
+    EMAIL_NOT_FOUND:'E-mail ou senha incorretos.', WEAK_PASSWORD:'Senha fraca. Use pelo menos 6 caracteres.', INVALID_EMAIL:'E-mail inválido.',
+    MISSING_PASSWORD:'Digite a senha.', MISSING_EMAIL:'Digite o e-mail.', OPERATION_NOT_ALLOWED:'O login por e-mail e senha ainda não foi ativado no Firebase. Veja o passo de Authentication no guia.',
+    TOO_MANY_ATTEMPTS_TRY_LATER:'Muitas tentativas. Espere alguns minutos.', USER_DISABLED:'Esta conta está desativada.', CONFIGURATION_NOT_FOUND:'Authentication ainda não foi iniciado no Firebase. Veja o passo de Authentication no guia.'
+  };
+  function fbLoad(k){ try{ return JSON.parse(localStorage.getItem(k) || 'null'); }catch(e){ return null; } }
+  function fbSave(k,v){ try{ if(v) localStorage.setItem(k,JSON.stringify(v)); else localStorage.removeItem(k); }catch(e){} }
+  function fbParseCfg(t){
+    t = String(t || '');
+    var k = /apiKey["']?\s*[:=]\s*["']([^"']+)["']/.exec(t), p = /projectId["']?\s*[:=]\s*["']([^"']+)["']/.exec(t);
+    if(!k || !p) return null;
+    if(!/^AIza[\w-]{30,}$/.test(k[1]) || !/^[a-z0-9-]{4,}$/.test(p[1])) return null;
+    return {apiKey:k[1], projectId:p[1]};
+  }
+  function fbMsg(e){
+    if(e && e.name === 'TypeError') return 'Sem conexão com a internet.';
+    var m = String((e && e.message) || ''), key = m.split(' ')[0].split(':')[0];
+    if(FB_ERR[key]) return FB_ERR[key];
+    if(/API key/i.test(m)) return 'A chave da API não é válida. Confira a configuração colada.';
+    return 'Não deu certo (' + m.slice(0,60) + ').';
+  }
+  function fbJson(url,opt){
+    return fetch(url,opt).then(function(r){
+      return r.json().catch(function(){ return {}; }).then(function(j){
+        if(!r.ok){ var e = new Error((j.error && (j.error.message || j.error.status)) || ('HTTP ' + r.status)); e.status = r.status; e.fbStatus = j.error && j.error.status; throw e; }
+        return j;
+      });
+    });
+  }
+  function fbStoreAuth(j){
+    var prev = fb.auth;
+    fb.auth = {idToken:j.idToken || j.id_token, refreshToken:j.refreshToken || j.refresh_token, exp:Date.now() + (Number(j.expiresIn || j.expires_in) || 3600) * 1000 - 60000,
+               uid:j.localId || j.user_id, email:j.email || (prev && prev.email) || ''};
+    fbSave(FBK_AUTH,fb.auth); return fb.auth;
+  }
+  function fbAuthCall(kind,email,pass){
+    var url = 'https://identitytoolkit.googleapis.com/v1/accounts:' + (kind === 'up' ? 'signUp' : 'signInWithPassword') + '?key=' + encodeURIComponent(fb.cfg.apiKey);
+    return fbJson(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email,password:pass,returnSecureToken:true})}).then(fbStoreAuth);
+  }
+  function fbToken(force){
+    var a = fb.auth; if(!a) return Promise.reject(new Error('NO_AUTH'));
+    if(!force && Date.now() < a.exp) return Promise.resolve(a.idToken);
+    return fbJson('https://securetoken.googleapis.com/v1/token?key=' + encodeURIComponent(fb.cfg.apiKey),
+      {method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token=' + encodeURIComponent(a.refreshToken)})
+      .then(function(j){ return fbStoreAuth(j).idToken; });
+  }
+  function fbDocUrl(){
+    return 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(fb.cfg.projectId) + '/databases/(default)/documents/users/' + encodeURIComponent(fb.auth.uid) + '/data/finance';
+  }
+  function fbDoc(method,body){
+    function go(force){
+      return fbToken(force).then(function(tk){
+        var h = {'Authorization':'Bearer ' + tk}; if(body) h['Content-Type'] = 'application/json';
+        return fbJson(fbDocUrl() + (body ? '?updateMask.fieldPaths=json&updateMask.fieldPaths=ts' : ''),{method:method,headers:h,body:body ? JSON.stringify(body) : undefined});
+      });
+    }
+    return go(false).catch(function(e){ if(e.status === 401){ return go(true); } throw e; });
+  }
+  function fbCode(e){
+    var m = String((e && e.message) || '');
+    if(e && e.name === 'TypeError') return 'sem internet';
+    if(/TOKEN_EXPIRED|INVALID_REFRESH_TOKEN|USER_NOT_FOUND|USER_DISABLED|NO_AUTH/.test(m)) return 'sessão expirada';
+    if(e && e.fbStatus === 'PERMISSION_DENIED') return 'regras do Firestore';
+    if(/database/i.test(m)) return 'banco Firestore não criado';
+    return (e && e.fbStatus) || m.slice(0,40);
+  }
+  function fbFail(e){ var c = fbCode(e); if(c === 'sessão expirada') fbLogout('Sua sessão expirou. Entre de novo.'); throw {code:c}; }
+  function fbRef(){
+    return {
+      set:function(o){
+        if(o.json.length > 900000) return Promise.reject({code:'dados grandes demais'});
+        return fbDoc('PATCH',{fields:{json:{stringValue:o.json},ts:{integerValue:String(Math.round(o.ts || 0))}}}).catch(fbFail);
+      },
+      onSnapshot:function(cb,eb){
+        var stopped = false, busy = false;
+        function pull(){
+          if(stopped || busy) return; busy = true;
+          fbDoc('GET').then(function(j){
+            busy = false; var f = j.fields || {};
+            cb({exists:true, data:function(){ return {json:f.json && f.json.stringValue, ts:f.ts ? Number(f.ts.integerValue) : 0}; }, metadata:{hasPendingWrites:false}});
+          }).catch(function(e){
+            busy = false;
+            if(e.status === 404 && !/database/i.test(String(e.message))){ cb({exists:false, data:function(){ return null; }, metadata:{hasPendingWrites:false}}); return; }
+            var c = fbCode(e); if(c === 'sessão expirada') fbLogout('Sua sessão expirou. Entre de novo.'); else eb({code:c});
+          });
+        }
+        function vis(){ if(!document.hidden) pull(); }
+        pull(); var t = setInterval(pull,45000);
+        document.addEventListener('visibilitychange',vis); window.addEventListener('online',pull);
+        return function(){ stopped = true; clearInterval(t); document.removeEventListener('visibilitychange',vis); window.removeEventListener('online',pull); };
+      }
+    };
+  }
+  function fbStop(){ if(cloud.unsub){ try{ cloud.unsub(); }catch(e){} } cloud.unsub = null; cloud.ref = null; clearTimeout(cloud.timer); cloud.dirty = false; cloud.busy = false; }
+  function fbStart(){
+    fbStop(); fbRenderUI();
+    if(!fb.cfg || !fb.auth){ setSync('local'); return; }
+    cloud.ref = fbRef(); setSync('conn');
+    var slow = setTimeout(function(){ if(cloud.kind === 'conn') setSync('slow'); },10000);
+    cloud.unsub = cloud.ref.onSnapshot(function(snap){ clearTimeout(slow); onRemote(snap); }, function(err){ clearTimeout(slow); setSync('err',err && err.code); });
+  }
+  function fbLogout(msg){
+    fbStop(); fb.auth = null; fbSave(FBK_AUTH,null); setSync('local'); fbRenderUI(); fbSay(msg || '');
+  }
+  function fbSay(t){ var el = $('fb-msg'); if(el){ el.textContent = t || ''; el.hidden = !t; } }
+  function fbRenderUI(){
+    var s0 = !fb.cfg, s2 = !!(fb.cfg && fb.auth), s1 = !!fb.cfg && !fb.auth;
+    $('fb-s0').hidden = !s0; $('fb-s1').hidden = !s1; $('fb-s2').hidden = !s2;
+    if(s2) $('fb-who').textContent = fb.auth.email || 'sua conta';
+  }
+  function fbCreds(){ return {email:$('fb-email').value.trim(), pass:$('fb-pass').value}; }
+  function fbDoAuth(kind){
+    var c = fbCreds(); fbSay('');
+    if(!c.email || !c.pass){ fbSay('Digite o e-mail e a senha.'); return; }
+    if(kind === 'up' && c.pass.length < 6){ fbSay('Use uma senha com pelo menos 6 caracteres.'); return; }
+    ['fb-in','fb-up'].forEach(function(id){ $(id).disabled = true; });
+    fbAuthCall(kind,c.email,c.pass).then(function(){
+      $('fb-pass').value = ''; logEv(kind === 'up' ? 'Conta na nuvem criada' : 'Entrou na conta da nuvem'); fbStart();
+    }).catch(function(e){ fbSay(fbMsg(e)); }).then(function(){ ['fb-in','fb-up'].forEach(function(id){ $(id).disabled = false; }); });
+  }
+  function fbInit(){
+    fb.cfg = fbLoad(FBK_CFG); fb.auth = fbLoad(FBK_AUTH);
+    if(fb.cfg && (!fb.cfg.apiKey || !fb.cfg.projectId)){ fb.cfg = null; }
+    $('fb-cfg-save').addEventListener('click',function(){
+      var c = fbParseCfg($('fb-cfg-txt').value);
+      if(!c){ $('fb-cfg-err').textContent = 'Não encontrei apiKey e projectId. Cole o trecho completo que o Firebase mostrou (começa com const firebaseConfig).'; $('fb-cfg-err').hidden = false; return; }
+      $('fb-cfg-err').hidden = true; fb.cfg = c; fbSave(FBK_CFG,c); $('fb-cfg-txt').value = ''; fbRenderUI();
+    });
+    $('fb-in').addEventListener('click',function(){ fbDoAuth('in'); });
+    $('fb-up').addEventListener('click',function(){ fbDoAuth('up'); });
+    $('fb-reset').addEventListener('click',function(){
+      var c = fbCreds(); if(!c.email){ fbSay('Digite seu e-mail acima e toque de novo.'); return; }
+      fbJson('https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=' + encodeURIComponent(fb.cfg.apiKey),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestType:'PASSWORD_RESET',email:c.email})})
+        .then(function(){ fbSay('Enviamos um e-mail para redefinir a senha. Olhe também o spam.'); }).catch(function(e){ fbSay(fbMsg(e)); });
+    });
+    $('fb-out').addEventListener('click',function(){ logEv('Saiu da conta da nuvem'); save(); fbLogout('Você saiu. Os dados continuam neste aparelho.'); });
+    $('fb-cfg-del').addEventListener('click',function(){ fbLogout(''); fb.cfg = null; fbSave(FBK_CFG,null); fbRenderUI(); });
+    fbStart();
+  }
+  /*ENDFB*/
   function useNativeDownloads(){
     dl = {save:function(r){ return new Promise(function(res,rej){
       try{
@@ -2114,7 +2499,7 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
   }
   function initCloud(){
     var C = window.claude;
-    if(!C || typeof C.use !== 'function'){ useNativeDownloads(); setSync('local'); return; }
+    if(!C || typeof C.use !== 'function'){ useNativeDownloads(); fbInit(); return; }
     Promise.all([C.use('db'),C.use('user'),C.use('downloads')]).then(function(r){
       dl = r[2] || null; $('dl-box').hidden = !dl; $('dl-off').hidden = !!dl;
       if(!r[0] || !r[1]){ setSync('local'); return null; }

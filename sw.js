@@ -1,4 +1,4 @@
-const V = 'mapa-dividas-868ed1bc';
+const V = 'mapa-dividas-58ea343f';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {
