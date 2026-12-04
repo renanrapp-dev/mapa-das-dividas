@@ -43,6 +43,13 @@
   color-scheme:dark;
 }
 *,*::before,*::after{box-sizing:border-box}
+.contents{display:contents}
+.age{display:flex;flex-direction:column;gap:16px}
+.age-row{display:flex;flex-direction:column;gap:5px;min-width:0}
+.age-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.age-top .nm{font-weight:600;overflow-wrap:anywhere;min-width:0}
+.age-top .tm{font-weight:700;white-space:nowrap}
+.bar>i.old{background:var(--muted)}
 .imp-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .imp-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
 .imp-row:first-child{border-top:0}
@@ -343,38 +350,70 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
       <h2 id="lista-titulo">Suas dívidas</h2>
       <button class="btn primary" id="add" type="button">Adicionar dívida</button>
     </div>
+    <div class="seg" role="group" aria-label="Seção de dívidas">
+      <button type="button" data-dd="lista" aria-pressed="true">Minhas dívidas</button>
+      <button type="button" data-dd="idade" aria-pressed="false">Idade e prazos</button>
+    </div>
 
+    <div id="d-lista" class="view">
     <form id="form" class="card" hidden novalidate>
       <h2 id="form-titulo">Nova dívida</h2>
       <div class="grid2">
         <div class="field full">
+          <label for="f-situ">Situação</label>
+          <select id="f-situ">
+            <option value="atraso">Em atraso (nome sujo)</option>
+            <option value="dia">Em dia (parcela ou cartão)</option>
+          </select>
+        </div>
+        <div class="field full">
           <label for="f-nome">Credor ou nome da dívida</label>
-          <input id="f-nome" type="text" maxlength="60" autocomplete="off" placeholder="Ex.: Cartão do banco">
+          <input id="f-nome" type="text" maxlength="60" autocomplete="off" placeholder="Ex.: Loja X ou Cartão do banco">
         </div>
         <div class="field full">
           <label for="f-tipo">Tipo</label>
           <select id="f-tipo"></select>
         </div>
         <div class="field">
-          <label for="f-saldo">Saldo devedor (R$)</label>
+          <label for="f-saldo" id="l-saldo">Saldo devedor (R$)</label>
           <input id="f-saldo" type="number" inputmode="decimal" min="0" step="0.01">
         </div>
-        <div class="field">
-          <label for="f-parcela">Parcela mensal (R$)</label>
-          <input id="f-parcela" type="number" inputmode="decimal" min="0" step="0.01">
+        <div class="contents" id="fg-atraso">
+          <div class="field">
+            <label for="f-orig">Valor original (R$)</label>
+            <input id="f-orig" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Opcional">
+          </div>
+          <div class="field">
+            <label for="f-quit">Valor para quitar (R$)</label>
+            <input id="f-quit" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Oferta com desconto">
+          </div>
+          <div class="field">
+            <label for="f-desde">Venceu e atrasou em</label>
+            <input id="f-desde" type="month">
+          </div>
+        </div>
+        <div class="contents" id="fg-dia">
+          <div class="field">
+            <label for="f-parcela">Parcela mensal (R$)</label>
+            <input id="f-parcela" type="number" inputmode="decimal" min="0" step="0.01">
+          </div>
+          <div class="field">
+            <label for="f-juros">Juros (% ao mês)</label>
+            <input id="f-juros" type="number" inputmode="decimal" min="0" step="0.01">
+          </div>
         </div>
         <div class="field">
-          <label for="f-juros">Juros (% ao mês)</label>
-          <input id="f-juros" type="number" inputmode="decimal" min="0" step="0.01">
+          <label for="f-venc" id="l-venc">Próximo vencimento</label>
+          <input id="f-venc" type="date">
         </div>
-        <div class="field">
-          <label for="f-dia">Dia do vencimento</label>
-          <input id="f-dia" type="number" inputmode="numeric" min="1" max="31" step="1">
+        <div class="contents" id="fg-dia2">
+          <div class="field full">
+            <label for="f-restantes">Parcelas restantes (opcional)</label>
+            <input id="f-restantes" type="number" inputmode="numeric" min="0" step="1">
+          </div>
         </div>
-        <div class="field full">
-          <label for="f-restantes">Parcelas restantes (opcional)</label>
-          <input id="f-restantes" type="number" inputmode="numeric" min="0" step="1">
-        </div>
+        <span class="hint full" id="h-venc"></span>
+        <label class="check full" for="f-neg" id="fg-neg"><input id="f-neg" type="checkbox"> Está negativada (nome sujo no Serasa ou SPC)</label>
       </div>
       <p id="form-erro" class="error" role="alert" hidden></p>
       <div class="btn-row">
@@ -383,7 +422,33 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
       </div>
     </form>
 
+    <section class="card" id="d-resumo" hidden></section>
     <section class="card flush"><div id="lista"></div></section>
+    </div>
+
+    <div id="d-idade" class="view" hidden>
+      <section class="card">
+        <h2>Há quanto tempo cada dívida está em atraso</h2>
+        <div class="seg" role="group" aria-label="Ordenar por">
+          <button type="button" data-io="tempo" aria-pressed="true">Mais antigas</button>
+          <button type="button" data-io="valor" aria-pressed="false">Maior valor</button>
+        </div>
+        <div id="idade-box"></div>
+        <details>
+          <summary class="small"><strong>Ver tabela</strong></summary>
+          <div class="tbl" id="idade-tab"></div>
+        </details>
+      </section>
+      <section class="card">
+        <h2>Como isso pesa no score</h2>
+        <ul class="small stack" style="padding-left:18px;margin:0">
+          <li>Enquanto estiver negativada, a dívida segura o seu score. O Serasa não divulga o peso exato de cada uma, então o app mostra o que dá para medir: tempo, valor e prazo.</li>
+          <li>Depois do pagamento, o credor tem até 5 dias úteis para retirar a negativação (regra do Serasa Limpa Nome).</li>
+          <li>A negativação tem limite de 5 anos contados do vencimento da dívida (Código de Defesa do Consumidor, art. 43, e Súmula 323 do STJ). A dívida em si pode continuar existindo: pagar uma dívida antiga é uma escolha sua. Confira seu CPF antes de pagar.</li>
+        </ul>
+        <p class="small muted">Informação geral, não substitui orientação jurídica.</p>
+      </section>
+    </div>
   </main>
 
   <!-- GASTOS -->
@@ -515,8 +580,71 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
 
   <!-- PLANO -->
   <main id="view-plano" class="view" hidden>
+    <div class="seg" role="group" aria-label="Tipo de plano">
+      <button type="button" data-pp="atraso" aria-pressed="true">Nome sujo</button>
+      <button type="button" data-pp="dia" aria-pressed="false">Dívidas em dia</button>
+    </div>
+
+    <div id="p-atraso" class="view">
+      <section class="card">
+        <h2>Plano para limpar o nome</h2>
+        <p class="muted small">Separado dos seus gastos do mês. Diga quanto dá para pagar e o app mostra a ordem de quitação e quando o nome fica limpo.</p>
+        <div class="grid2">
+          <div class="field">
+            <label for="verba">Por mês (R$)</label>
+            <input id="verba" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Ex.: 300">
+          </div>
+          <div class="field">
+            <label for="agora">Tenho agora (R$)</label>
+            <input id="agora" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Ex.: 13º">
+          </div>
+        </div>
+        <span class="hint" id="verba-hint"></span>
+        <div class="btn-row"><button class="btn soft" id="verba-sobra" type="button">Usar a sobra do mês</button></div>
+        <div class="seg" role="group" aria-label="Ordem de pagamento">
+          <button type="button" data-pm="rec" aria-pressed="true">Recomendada</button>
+          <button type="button" data-pm="menor" aria-pressed="false">Menor valor</button>
+          <button type="button" data-pm="desc" aria-pressed="false">Maior desconto</button>
+        </div>
+        <p class="small muted" id="pa-modo-txt"></p>
+        <div id="pa-res"></div>
+      </section>
+
+      <section class="card">
+        <h2>Ordem e quando pagar</h2>
+        <div id="pa-ord"></div>
+        <details>
+          <summary class="small"><strong>Ver mês a mês</strong></summary>
+          <div class="tbl" id="pa-tab"></div>
+        </details>
+      </section>
+
+      <section class="card">
+        <h2>O que falta pagar</h2>
+        <div class="chart" id="charta" tabindex="0" role="group" aria-label="Gráfico do que falta pagar mês a mês. Use as setas para percorrer os meses."></div>
+      </section>
+
+      <section class="card">
+        <h2>Quanto separar para limpar mais rápido</h2>
+        <div id="pa-metas"></div>
+      </section>
+
+      <section class="card">
+        <h2>Antes de pagar</h2>
+        <ul class="small stack" style="padding-left:18px;margin:0">
+          <li>Negocie só por canais oficiais: site ou app do Serasa Limpa Nome, app ou site do próprio credor. Desconfie de link recebido por mensagem.</li>
+          <li>Confira o valor, a data do acordo e se o pagamento quita a dívida toda.</li>
+          <li>Pague só pelo boleto ou Pix gerado no canal oficial e guarde o comprovante.</li>
+          <li>Depois de pagar, acompanhe seu CPF: o credor tem até 5 dias úteis para retirar a negativação.</li>
+          <li>Dívida com mais de 5 anos do vencimento: confira o CPF antes de pagar, ela pode nem constar mais.</li>
+        </ul>
+      </section>
+      <p class="small muted">Simulação educativa. Ofertas e valores mudam; confirme sempre no canal oficial. Não substitui orientação financeira ou jurídica.</p>
+    </div>
+
+    <div id="p-dia" class="view" hidden>
     <section class="card">
-      <h2>Plano de quitação</h2>
+      <h2>Plano das dívidas em dia</h2>
       <p class="muted small">Pague a parcela de todas as dívidas e mande o valor extra para a de maior juros. Quando ela quitar, a parcela dela reforça a próxima.</p>
       <div class="field">
         <label for="extra">Quanto sobra por mês para antecipar (R$)</label>
@@ -557,6 +685,7 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
     </section>
 
     <p class="small muted">Simulação educativa, com juros mensais constantes e pagamentos em dia a partir do próximo mês. Não substitui orientação financeira profissional.</p>
+    </div>
   </main>
 
   <!-- INVESTIR -->
@@ -824,7 +953,7 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
 <script>
 (function(){
   var KEY = 'mapa-dividas-v1';
-  var TIPOS = ['Cartão de crédito','Cheque especial','Empréstimo','Financiamento','Outro'];
+  var TIPOS = ['Cartão de crédito','Cheque especial','Empréstimo','Financiamento','Conta de consumo','Loja / crediário','Outro'];
   var VIEWS = ['painel','dividas','gastos','plano','investir','mais'];
   var TIPOS_ATIVO = ['Conta corrente','Poupança','Renda fixa','Renda variável','Previdência','Bens (imóvel, veículo)','Outro'];
   var CATS_D = [['Moradia','nec'],['Mercado','nec'],['Transporte','nec'],['Saúde','nec'],['Educação','nec'],
@@ -893,11 +1022,105 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
         {id:uid(),nome:'Cartão de crédito (exemplo)',tipo:'Cartão de crédito',saldo:3200,parcela:320,juros:12,dia:10,restantes:null,exemplo:true},
         {id:uid(),nome:'Empréstimo pessoal (exemplo)',tipo:'Empréstimo',saldo:5400,parcela:480,juros:4.2,dia:5,restantes:14,exemplo:true},
         {id:uid(),nome:'Financiamento da moto (exemplo)',tipo:'Financiamento',saldo:9800,parcela:620,juros:2.1,dia:20,restantes:18,exemplo:true},
-        {id:uid(),nome:'Cheque especial (exemplo)',tipo:'Cheque especial',saldo:650,parcela:130,juros:8,dia:28,restantes:null,exemplo:true}
-      ],
+        {id:uid(),nome:'Cheque especial (exemplo)',tipo:'Cheque especial',saldo:650,parcela:130,juros:8,dia:28,restantes:null,exemplo:true},
+        {id:uid(),nome:'Loja de roupas (exemplo)',tipo:'Loja / crediário',situ:'atraso',orig:900,saldo:2600,quit:380,desde:addMonths(curYM(),-30),neg:true,exemplo:true},
+        {id:uid(),nome:'Operadora de telefone (exemplo)',tipo:'Conta de consumo',situ:'atraso',orig:210,saldo:480,quit:150,desde:addMonths(curYM(),-66),neg:true,exemplo:true}
+      ].map(cleanDebt),
+      verba:0, agora:0, planoModo:'rec', quitadas:[],
       tx:seedTx(), metas:seedMetas(),
       reserva:800, aporte:300, exemploInv:true, reservaMeses:6, taxa:11, inicial:0, anos:10, perfil:'moderado', corte:20,
       ativos:seedAtivos(), orcamento:seedOrc(), orcExemplo:true, log:[], hist:{}, estrategia:'avalanche', updatedAt:0
+    };
+  }
+  /*DIV*/
+  var RX_YM = /^\d{4}-(0[1-9]|1[0-2])$/, RX_D = /^\d{4}-\d{2}-\d{2}$/;
+  function pDate(s){ if(!RX_D.test(String(s || ''))) return null; var p = s.split('-'), d = new Date(+p[0],+p[1]-1,+p[2]); return (d.getMonth() === +p[1]-1 && d.getDate() === +p[2]) ? d : null; }
+  function iso(d){ function z(n){ return (n < 10 ? '0' : '') + n; } return d.getFullYear() + '-' + z(d.getMonth()+1) + '-' + z(d.getDate()); }
+  function today0(now){ return new Date(now.getFullYear(),now.getMonth(),now.getDate()); }
+  function dayDiff(a,b){ return Math.round((a - b)/864e5); }
+  function addMonthClamp(y,m,day,k){ var t = new Date(y,m+k,1), last = new Date(t.getFullYear(),t.getMonth()+1,0).getDate(); return new Date(t.getFullYear(),t.getMonth(),Math.min(day,last)); }
+  function nextDueD(d,now){
+    var t0 = today0(now), v = pDate(d.venc), day = d.dia || 1, dt;
+    if(v){
+      if(v >= t0) return {days:dayDiff(v,t0), date:v, overdue:false};
+      var recur = d.situ !== 'atraso' && (d.restantes === null || d.restantes > 1);
+      if(!recur) return {days:dayDiff(v,t0), date:v, overdue:true};
+      day = d.dia || v.getDate();
+    }
+    dt = addMonthClamp(t0.getFullYear(),t0.getMonth(),day,0);
+    if(dt < t0) dt = addMonthClamp(t0.getFullYear(),t0.getMonth(),day,1);
+    return {days:dayDiff(dt,t0), date:dt, overdue:false};
+  }
+  function payoff(d){ return (d.quit > 0 && d.quit < d.saldo) ? d.quit : d.saldo; }
+  function economia(d){ return Math.max(0,d.saldo - payoff(d)); }
+  function mesesDesde(ym,now){ if(!RX_YM.test(String(ym || ''))) return null; var p = ym.split('-'); return Math.max(0,now.getFullYear()*12 + now.getMonth() - ((+p[0])*12 + (+p[1]) - 1)); }
+  function ymPlus(ym,k){ var p = ym.split('-'), t = new Date(+p[0],+p[1]-1+k,1), m = t.getMonth() + 1; return t.getFullYear() + '-' + (m < 10 ? '0' : '') + m; }
+  function ordemAtraso(ds,modo,now){
+    var t0 = today0(now);
+    var L = ds.map(function(d,i){
+      var v = pDate(d.venc), age = mesesDesde(d.desde,now);
+      return {d:d, i:i, cost:payoff(d), econ:economia(d), age:age, old:(age !== null && age >= 60), dl:v ? dayDiff(v,t0) : null};
+    });
+    function urgent(x){ return x.dl !== null && x.dl >= 0 && x.dl <= 60; }
+    L.sort(function(a,b){
+      if(modo === 'menor') return (a.cost - b.cost) || (a.i - b.i);
+      if(modo === 'desc') return (b.econ - a.econ) || (a.cost - b.cost) || (a.i - b.i);
+      var ua = urgent(a), ub = urgent(b);
+      if(ua !== ub) return ua ? -1 : 1;
+      if(ua && ub && a.dl !== b.dl) return a.dl - b.dl;
+      if(a.old !== b.old) return a.old ? 1 : -1;
+      return (a.cost - b.cost) || (a.i - b.i);
+    });
+    return L;
+  }
+  function planoAtraso(ds,verba,agora,modo,now){
+    var L = ordemAtraso(ds,modo,now), t0 = today0(now);
+    var total = L.reduce(function(t,x){ return t + x.cost; },0), econTot = L.reduce(function(t,x){ return t + x.econ; },0);
+    var cash = Math.max(0,agora), v = Math.max(0,verba), rem = L.slice(), months = [], curve = [total], left = total, m;
+    for(m = 1; m <= 120 && rem.length; m++){
+      cash += v; var pagos = [], gasto = 0;
+      while(rem.length && cash + 0.005 >= rem[0].cost){ var x = rem.shift(); cash -= x.cost; gasto += x.cost; left -= x.cost; x.mes = m; pagos.push(x); }
+      months.push({m:m, pagos:pagos, gasto:gasto, sobra:cash}); curve.push(Math.max(0,left));
+      if(v <= 0) break;
+    }
+    var perdidas = [], expiradas = [];
+    L.forEach(function(x){
+      if(x.dl === null) return;
+      if(x.dl < 0){ expiradas.push(x); return; }
+      var vd = pDate(x.d.venc);
+      if(!x.mes){ perdidas.push(x); return; }
+      var ini = new Date(t0.getFullYear(),t0.getMonth() + x.mes - 1,1);
+      if(vd < ini) perdidas.push(x);
+    });
+    var pagoTot = L.reduce(function(t,x){ return t + (x.mes ? x.cost : 0); },0), econPaga = L.reduce(function(t,x){ return t + (x.mes ? x.econ : 0); },0);
+    return {ordem:L, months:months, curve:curve, fim:rem.length ? null : months.length, total:total, econTot:econTot, pago:pagoTot, econPaga:econPaga, pend:rem, perdidas:perdidas, expiradas:expiradas};
+  }
+  function verbaPara(ds,agora,n,modo,now){
+    var total = ds.reduce(function(t,d){ return t + payoff(d); },0), lo = 0, hi = Math.ceil(total);
+    function ok(v){ var p = planoAtraso(ds,v,agora,modo,now); return p.fim !== null && p.fim <= n; }
+    if(ok(0)) return 0;
+    while(lo + 1 < hi){ var mid = Math.floor((lo + hi)/2); if(ok(mid)) hi = mid; else lo = mid; }
+    return hi;
+  }
+  /*ENDDIV*/
+  function cleanDebt(d){
+    d = d || {};
+    var situ = d.situ === 'atraso' ? 'atraso' : 'dia';
+    var venc = (typeof d.venc === 'string' && pDate(d.venc)) ? d.venc : '';
+    var dia = venc ? +venc.slice(8,10) : Math.round(num(d.dia,1));
+    var rest = (d.restantes === null || d.restantes === undefined || d.restantes === '') ? null : Math.max(0,Math.round(num(d.restantes,0)));
+    return {
+      id: String(d.id || uid()).slice(0,20),
+      nome: String(d.nome || 'Dívida').slice(0,60),
+      tipo: TIPOS.indexOf(d.tipo) >= 0 ? d.tipo : 'Outro',
+      situ: situ,
+      saldo: Math.max(0,num(d.saldo,0)), orig: Math.max(0,num(d.orig,0)), quit: Math.max(0,num(d.quit,0)),
+      parcela: situ === 'atraso' ? Math.max(0,num(d.parcela,0)) : Math.max(0.01,num(d.parcela,0.01)),
+      juros: situ === 'atraso' ? 0 : Math.max(0,num(d.juros,0)),
+      dia: Math.min(31,Math.max(1,dia)), restantes: situ === 'atraso' ? null : rest,
+      venc: venc, desde: (typeof d.desde === 'string' && RX_YM.test(d.desde)) ? d.desde : '',
+      neg: (d.neg === undefined || d.neg === null) ? situ === 'atraso' : !!d.neg,
+      exemplo: !!d.exemplo
     };
   }
   function num(v,def){ var n = Number(v); return isFinite(n) ? n : def; }
@@ -925,17 +1148,7 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
     return {
       renda: Math.max(0,num(s.renda,0)), extra: Math.max(0,num(s.extra,0)),
       rendaExemplo: !!s.rendaExemplo, extraExemplo: !!s.extraExemplo,
-      debts: s.debts.map(function(d){
-        var dia = Math.round(num(d.dia,1));
-        var rest = (d.restantes === null || d.restantes === undefined || d.restantes === '') ? null : Math.max(0,Math.round(num(d.restantes,0)));
-        return {
-          id: String(d.id || uid()).slice(0,20),
-          nome: String(d.nome || 'Dívida').slice(0,60),
-          tipo: TIPOS.indexOf(d.tipo) >= 0 ? d.tipo : 'Outro',
-          saldo: Math.max(0,num(d.saldo,0)), parcela: Math.max(0.01,num(d.parcela,0.01)), juros: Math.max(0,num(d.juros,0)),
-          dia: Math.min(31,Math.max(1,dia)), restantes: rest, exemplo: !!d.exemplo
-        };
-      }),
+      debts: s.debts.map(cleanDebt),
       tx: txIn.map(function(t){
         var tipo = t.tipo === 'receita' ? 'receita' : 'despesa';
         var names = tipo === 'receita' ? CATS_R : CATS_D.map(function(c){ return c[0]; });
@@ -974,6 +1187,9 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
       log: Array.isArray(s.log) ? s.log.slice(0,100).map(function(l){ return {t:Math.max(0,num(l && l.t,0)), x:String((l && l.x) || '').slice(0,160)}; }) : [],
       hist: cleanHist(s.hist),
       estrategia: s.estrategia === 'bola' ? 'bola' : 'avalanche',
+      verba: Math.max(0,num(s.verba,0)), agora: Math.max(0,num(s.agora,0)),
+      planoModo: ['rec','menor','desc'].indexOf(s.planoModo) >= 0 ? s.planoModo : 'rec',
+      quitadas: Array.isArray(s.quitadas) ? s.quitadas.slice(0,50).map(function(q){ q = q || {}; return {n:String(q.n || 'Dívida').slice(0,60), p:Math.max(0,num(q.p,0)), e:Math.max(0,num(q.e,0)), t:Math.max(0,num(q.t,0))}; }) : [],
       updatedAt: Math.max(0,num(s.updatedAt,0))
     };
   }
@@ -992,7 +1208,7 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
   function logEv(x){ state.log.unshift({t:Date.now(), x:String(x).slice(0,160)}); if(state.log.length > 100) state.log.length = 100; }
   var state = load();
   var cloud = {ref:null, unsub:null, busy:false, dirty:false, timer:null, last:0, kind:'local', code:''};
-  var ui = {editId:null, confirmDel:null, toastT:null, ym:curYM(), gSeg:'mes', iSeg:'caminho', mSeg:'pat', txEdit:null, confirmTx:null, mtEdit:null, confirmMt:null, atEdit:null, confirmAt:null, confirmWipe:false, txFiltro:'todas', view:'painel'};
+  var ui = {editId:null, confirmDel:null, toastT:null, ym:curYM(), gSeg:'mes', iSeg:'caminho', mSeg:'pat', txEdit:null, confirmTx:null, mtEdit:null, confirmMt:null, atEdit:null, confirmAt:null, confirmWipe:false, txFiltro:'todas', view:'painel', dSeg:'lista', pSeg:(state.debts.some(function(d){ return d.situ === 'atraso'; }) ? 'atraso' : 'dia'), idadeOrd:'tempo', confirmPay:null};
 
   /* ---------- Cálculos ---------- */
   /*SIM*/
@@ -1038,6 +1254,10 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
   }
   /*ENDINV*/
   function txOf(ym){ return state.tx.filter(function(t){ return t.mes === ym || (t.rec && t.mes < ym); }); }
+  function atrasoDebts(){ return state.debts.filter(function(d){ return d.situ === 'atraso'; }); }
+  function diaDebts(){ return state.debts.filter(function(d){ return d.situ !== 'atraso'; }); }
+  function fmtD(d){ return d.toLocaleDateString('pt-BR'); }
+  function fmtYM(ym){ var p = ym.split('-'); return p[1] + '/' + p[0]; }
   function ctx(ym){
     var tx = txOf(ym);
     var rec = tx.filter(function(t){ return t.tipo === 'receita'; });
@@ -1045,7 +1265,7 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
     var entL = sum(rec,function(t){ return t.valor; });
     var ent = entL > 0 ? entL : state.renda;
     var desp = sum(des,function(t){ return t.valor; });
-    var parc = sum(state.debts,function(d){ return d.parcela; });
+    var parc = sum(diaDebts(),function(d){ return d.parcela; });
     var porCat = {}; des.forEach(function(t){ porCat[t.cat] = (porCat[t.cat] || 0) + t.valor; });
     var nec = 0, flex = 0;
     CATS_D.forEach(function(c){ var v = porCat[c[0]] || 0; if(c[1] === 'nec') nec += v; else flex += v; });
@@ -1086,9 +1306,16 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
   }
   function alertasList(){
     var out = [], c = ctx(curYM());
+    var now = new Date();
     state.debts.forEach(function(d){
-      var days = nextDue(d.dia);
-      if(days <= 3) out.push([1,'warn',days === 0 ? 'Vence hoje' : 'Vence em ' + days + (days === 1 ? ' dia' : ' dias'), esc(d.nome) + ': parcela de ' + brl.format(d.parcela) + ' (dia ' + d.dia + ').']);
+      if(d.situ === 'atraso'){
+        var ov = pDate(d.venc);
+        if(ov){ var dd = dayDiff(ov,today0(now)); if(dd >= 0 && dd <= 7) out.push([1,'warn',dd === 0 ? 'Oferta vence hoje' : 'Oferta vence em ' + dd + (dd === 1 ? ' dia' : ' dias'), esc(d.nome) + ': pagar ' + brl.format(payoff(d)) + ' até ' + fmtD(ov) + '.']); }
+        return;
+      }
+      var nd = nextDueD(d,now);
+      if(nd.overdue) out.push([0,'bad','Vencida',esc(d.nome) + ' venceu em ' + fmtD(nd.date) + '. Regularize para evitar mais juros e negativação.']);
+      else if(nd.days <= 3) out.push([1,'warn',nd.days === 0 ? 'Vence hoje' : 'Vence em ' + nd.days + (nd.days === 1 ? ' dia' : ' dias'), esc(d.nome) + ': parcela de ' + brl.format(d.parcela) + ' em ' + fmtD(nd.date) + '.']);
     });
     if(c.ent > 0 && c.sobra < 0) out.push([0,'bad','Mês no vermelho','Faltam ' + brl.format(-c.sobra) + ' para cobrir despesas e parcelas em ' + esc(ymLabel(c.ym)) + '.']);
     if(c.ent > 0 && c.parc/c.ent > 0.5) out.push([0,'bad','Parcelas altas',pctF.format(c.parc/c.ent*100) + '% da renda vai para parcelas. O ideal é até 30%.']);
@@ -1146,10 +1373,11 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
 
   /* ---------- Painel ---------- */
   function renderHero(){
-    var ds = state.debts;
+    var ds = state.debts, di = diaDebts(), at = atrasoDebts();
     var total = sum(ds,function(d){ return d.saldo; });
-    var par = sum(ds,function(d){ return d.parcela; });
-    var jur = sum(ds,function(d){ return d.saldo*d.juros/100; });
+    var par = sum(di,function(d){ return d.parcela; });
+    var jur = sum(di,function(d){ return d.saldo*d.juros/100; });
+    var qt = sum(at,payoff), eco = sum(at,economia);
     $('hero').innerHTML =
       '<div class="eyebrow">Total devido</div>' +
       '<div class="hero-value num">' + brl.format(total) + '</div>' +
@@ -1158,6 +1386,7 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
         '<div><dt>Juros por mês</dt><dd class="num">' + brl.format(jur) + '</dd></div>' +
         '<div><dt>Dívidas</dt><dd class="num">' + ds.length + '</dd></div>' +
       '</dl>' +
+      (at.length ? '<p class="hero-note">Nome sujo: ' + at.length + (at.length === 1 ? ' dívida' : ' dívidas') + ' em atraso. Quitando com desconto você paga ' + brl.format(qt) + (eco > 0 ? ' e economiza ' + brl.format(eco) : '') + '.</p>' : '') +
       (ds.length ? '' : '<p class="hero-note">Nenhuma dívida cadastrada. Vá em Dívidas e adicione a primeira.</p>');
   }
   function renderProximo(){
@@ -1167,6 +1396,16 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
       titulo = 'Comece por aqui'; texto = 'Cadastre suas dívidas e lance seus gastos do mês. Com isso o app mostra para onde vai o dinheiro e o que dá para cortar.'; link = 'Cadastrar dívidas'; alvo = 'dividas';
     } else if(c.ent > 0 && c.sobra < 0){
       titulo = 'Feche o mês no azul'; texto = 'Este mês faltam ' + brl.format(-c.sobra) + ' para cobrir despesas e parcelas. Veja o que dá para reduzir nos gastos flexíveis.'; link = 'Ver onde cortar'; alvo = 'gastos-cortar';
+    } else if(atrasoDebts().length){
+      var at0 = atrasoDebts(), pl0 = planoAtraso(at0,state.verba,state.agora,state.planoModo,new Date());
+      alvo = 'plano-atraso'; link = 'Ver o plano';
+      if(state.verba + state.agora <= 0){
+        titulo = 'Defina quanto pagar por mês'; texto = 'Você tem ' + at0.length + (at0.length === 1 ? ' dívida' : ' dívidas') + ' em atraso. Diga quanto dá para separar e o app monta a ordem para limpar o nome.'; link = 'Montar o plano';
+      } else {
+        var f0 = pl0.ordem[0];
+        titulo = 'Limpe o nome: comece por ' + f0.d.nome;
+        texto = 'Pague ' + brl.format(f0.cost) + (f0.econ > 0 ? ' e economize ' + brl.format(f0.econ) : '') + '. ' + (pl0.fim !== null ? 'No plano atual o nome fica limpo em ' + fmtDur(pl0.fim) + '.' : 'Com a verba atual nem todas cabem; veja o plano.');
+      }
     } else if(cheap.length){
       var top = cheap.slice().sort(function(a,b){ return b.juros - a.juros; })[0];
       titulo = 'Ataque o juro mais caro'; texto = esc(top.nome) + ' cobra ' + pctText(top.juros) + ', mais do que qualquer investimento rende. Mande o valor extra para ela primeiro.'; link = 'Abrir o plano'; alvo = 'plano';
@@ -1175,7 +1414,7 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
     } else {
       titulo = 'Hora de investir para o futuro'; texto = 'Dívidas caras sob controle e reserva em dia. Defina metas e simule seus aportes.'; link = 'Ir para investimentos'; alvo = 'investir';
     }
-    var href = alvo === 'gastos-cortar' ? '#gastos' : '#' + alvo;
+    var href = alvo === 'gastos-cortar' ? '#gastos' : (alvo === 'plano-atraso' ? '#plano' : '#' + alvo);
     $('proximo').innerHTML = '<div class="eyebrow muted">Próximo passo</div><h2>' + esc(titulo) + '</h2><p class="small">' + texto + '</p><a class="cta" href="' + href + '" data-go="' + alvo + '">' + esc(link) + '</a>';
   }
   function renderResumo(){
@@ -1209,13 +1448,22 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
       '</div>';
   }
   function renderVenc(){
-    var ds = state.debts.map(function(d){ return {d:d, days:nextDue(d.dia)}; }).sort(function(a,b){ return a.days - b.days; });
-    if(!ds.length){ $('venc').innerHTML = '<p class="muted small">Quando você cadastrar dívidas, os vencimentos aparecem aqui.</p>'; return; }
-    $('venc').innerHTML = '<ul class="list">' + ds.map(function(x){
-      var when = x.days === 0 ? 'hoje' : (x.days === 1 ? 'amanhã' : 'em ' + x.days + ' dias');
-      var cls = x.days <= 3 ? 'warn' : 'neutral';
-      return '<li><div class="debt-head"><div class="debt-name"><strong>' + esc(x.d.nome) + '</strong></div><span class="debt-amt num">' + brl.format(x.d.parcela) + '</span></div>' +
-             '<div class="debt-meta"><span class="pill ' + cls + '">' + when + '</span><span>vence dia ' + x.d.dia + '</span></div></li>';
+    var now = new Date(), t0 = today0(now), items = [];
+    state.debts.forEach(function(d){
+      if(d.situ === 'atraso'){
+        var v = pDate(d.venc); if(!v) return;
+        var dd = dayDiff(v,t0); items.push({d:d, days:dd, date:v, amt:payoff(d), oferta:true, overdue:dd < 0});
+      } else {
+        var nd = nextDueD(d,now); items.push({d:d, days:nd.days, date:nd.date, amt:d.parcela, oferta:false, overdue:nd.overdue});
+      }
+    });
+    items.sort(function(a,b){ return a.days - b.days; });
+    if(!items.length){ $('venc').innerHTML = '<p class="muted small">Quando você cadastrar dívidas com data de vencimento, elas aparecem aqui.</p>'; return; }
+    $('venc').innerHTML = '<ul class="list">' + items.map(function(x){
+      var when = x.overdue ? 'venceu há ' + (-x.days) + (x.days === -1 ? ' dia' : ' dias') : (x.days === 0 ? 'hoje' : (x.days === 1 ? 'amanhã' : 'em ' + x.days + ' dias'));
+      var cls = x.overdue ? 'bad' : (x.days <= 3 ? 'warn' : 'neutral');
+      return '<li><div class="debt-head"><div class="debt-name"><strong>' + esc(x.d.nome) + '</strong></div><span class="debt-amt num">' + brl.format(x.amt) + '</span></div>' +
+             '<div class="debt-meta"><span class="pill ' + cls + '">' + when + '</span><span>' + (x.oferta ? 'oferta até ' : 'vence em ') + fmtD(x.date) + '</span></div></li>';
     }).join('') + '</ul>';
   }
   function renderComp(){
@@ -1229,15 +1477,19 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
     }).join('') + '</div>';
   }
   function renderFrase(){
-    var ds = state.debts, total = dividasTotal(), par = sum(ds,function(d){ return d.parcela; }), c = ctx(curYM());
-    var PL = ativosTotal() - total, parts = [];
-    if(ds.length){
-      parts.push('Você deve <strong class="num">' + brl.format(total) + '</strong> em ' + ds.length + (ds.length > 1 ? ' dívidas' : ' dívida') + ' e paga <strong class="num">' + brl.format(par) + '</strong> por mês em parcelas' + (c.ent > 0 ? ' (' + pctF.format(par/c.ent*100) + '% da renda)' : '') + '.');
-      var pl = simulate(ds,state.extra,true,state.estrategia);
+    var ds = state.debts, di = diaDebts(), at = atrasoDebts(), c = ctx(curYM());
+    var par = sum(di,function(d){ return d.parcela; }), totDia = sum(di,function(d){ return d.saldo; });
+    var PL = ativosTotal() - dividasTotal(), parts = [];
+    if(di.length){
+      parts.push('Em dia, você deve <strong class="num">' + brl.format(totDia) + '</strong> em ' + di.length + (di.length > 1 ? ' dívidas' : ' dívida') + ' e paga <strong class="num">' + brl.format(par) + '</strong> por mês em parcelas' + (c.ent > 0 ? ' (' + pctF.format(par/c.ent*100) + '% da renda)' : '') + '.');
+      var pl = simulate(di,state.extra,true,state.estrategia);
       parts.push(pl.months !== null ? 'No plano atual você zera tudo em <strong>' + fmtDur(pl.months) + '</strong> (' + esc(monthLabel(pl.months)) + ').' : 'No plano atual as dívidas não zeram. Aumente o valor extra na aba Plano.');
-    } else {
-      parts.push('Você não tem dívidas cadastradas.');
     }
+    if(at.length){
+      var qt = sum(at,payoff), eco = sum(at,economia);
+      parts.push('Em atraso: <strong class="num">' + at.length + '</strong> ' + (at.length > 1 ? 'dívidas' : 'dívida') + ', <strong class="num">' + brl.format(qt) + '</strong> para quitar' + (eco > 0 ? ' (economia de ' + brl.format(eco) + ' com os descontos)' : '') + '.');
+    }
+    if(!ds.length) parts.push('Você não tem dívidas cadastradas.');
     parts.push('Seu patrimônio líquido é <strong class="num nw"' + (PL < 0 ? ' style="color:var(--bad)"' : '') + '>' + brl.format(PL) + '</strong>.');
     $('frase').innerHTML = '<div class="eyebrow muted">Em uma frase</div><p>' + parts.join(' ') + '</p>';
   }
@@ -1283,69 +1535,139 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
   function renderPainel(){ renderHero(); renderFrase(); renderProximo(); renderAlertas(); renderScore(); renderResumo(); renderQk(); renderChart6(); renderRenda(); renderVenc(); renderComp(); }
 
   /* ---------- Dívidas ---------- */
+  function ageText(m){ return m < 1 ? 'menos de 1 mês' : fmtDur(m); }
+  function cadastroInfo(d,now){
+    if(!d.neg || !d.desde) return null;
+    var age = mesesDesde(d.desde,now);
+    if(age >= 60) return {old:true, t:'Passou de 5 anos do vencimento: a negativação não pode mais constar no Serasa ou SPC. Confira seu CPF antes de pagar.'};
+    return {old:false, t:'Se não for paga, a negativação sai do cadastro em ' + fmtYM(ymPlus(d.desde,60)) + ' (5 anos contados do vencimento).'};
+  }
+  function cardAtraso(d,now){
+    var pg = payoff(d), eco = economia(d), pct = d.saldo > 0 ? eco/d.saldo*100 : 0, conf = ui.confirmDel === d.id, confP = ui.confirmPay === d.id;
+    var age = mesesDesde(d.desde,now), cad = cadastroInfo(d,now), v = pDate(d.venc);
+    var dl = v ? dayDiff(v,today0(now)) : null;
+    return '<li data-id="' + esc(d.id) + '">' +
+      '<div class="debt-head"><div class="debt-name"><strong>' + esc(d.nome) + '</strong><span class="pill neutral">' + esc(d.tipo) + '</span>' + (d.neg ? '<span class="pill bad">Negativada</span>' : '') + '</div>' +
+        '<span class="debt-amt num">' + brl.format(pg) + '<small class="muted" style="display:block;font:400 11px var(--font-body);text-align:right">' + (eco > 0 ? 'para quitar' : 'valor cobrado') + '</small></span></div>' +
+      '<div class="debt-meta"><span class="num">Cobrado ' + brl.format(d.saldo) + '</span>' + (d.orig > 0 ? '<span class="num">Original ' + brl.format(d.orig) + '</span>' : '') +
+        (eco > 0 ? '<span class="pill ok num">economia ' + brl.format(eco) + ' (' + pctF.format(pct) + '%)</span>' : '<span class="pill neutral">sem desconto cadastrado</span>') + '</div>' +
+      '<div class="debt-meta">' + (age !== null ? '<span>Em atraso desde ' + fmtYM(d.desde) + ' · ' + ageText(age) + '</span>' : '<span>Informe o mês do atraso para ver o tempo</span>') +
+        (v ? '<span class="pill ' + (dl < 0 ? 'bad' : (dl <= 7 ? 'warn' : 'neutral')) + '">' + (dl < 0 ? 'oferta venceu em ' : 'oferta até ') + fmtD(v) + '</span>' : '') + '</div>' +
+      (cad ? '<p class="small muted" style="margin:0">' + cad.t + '</p>' : '') +
+      (eco <= 0 ? '<p class="small muted" style="margin:0">Procure uma oferta de desconto no Serasa Limpa Nome ou direto com o credor e cadastre em Editar.</p>' : '') +
+      '<div class="btn-row">' +
+        '<button class="btn soft" type="button" data-act="quitei">' + (confP ? 'Confirmar: quitei por ' + brl.format(pg) : 'Quitei') + '</button>' +
+        '<button class="btn" type="button" data-act="editar">Editar</button>' +
+        '<button class="btn danger' + (conf ? ' confirm' : '') + '" type="button" data-act="excluir">' + (conf ? 'Confirmar exclusão' : 'Excluir') + '</button>' +
+      '</div></li>';
+  }
+  function cardDia(d,now){
+    var conf = ui.confirmDel === d.id, nd = nextDueD(d,now);
+    return '<li data-id="' + esc(d.id) + '">' +
+      '<div class="debt-head"><div class="debt-name"><strong>' + esc(d.nome) + '</strong><span class="pill neutral">' + esc(d.tipo) + '</span></div><span class="debt-amt num">' + brl.format(d.saldo) + '</span></div>' +
+      '<div class="debt-meta"><span class="pill ' + rateClass(d.juros) + ' num">' + pctText(d.juros) + '</span>' +
+        '<span class="num">Parcela ' + brl.format(d.parcela) + '</span>' +
+        (nd.overdue ? '<span class="pill bad">venceu em ' + fmtD(nd.date) + '</span>' : '<span>vence em ' + fmtD(nd.date) + '</span>') +
+        (d.restantes !== null ? '<span>' + d.restantes + (d.restantes === 1 ? ' parcela restante' : ' parcelas restantes') + '</span>' : '') + '</div>' +
+      '<div class="btn-row">' +
+        '<button class="btn soft" type="button" data-act="pagar">Registrar pagamento</button>' +
+        '<button class="btn" type="button" data-act="editar">Editar</button>' +
+        '<button class="btn danger' + (conf ? ' confirm' : '') + '" type="button" data-act="excluir">' + (conf ? 'Confirmar exclusão' : 'Excluir') + '</button>' +
+      '</div></li>';
+  }
   function renderLista(){
-    var ds = state.debts.slice().sort(function(a,b){ return (b.juros - a.juros) || (b.saldo - a.saldo); });
-    var total = sum(ds,function(d){ return d.saldo; });
+    var now = new Date(), ds = state.debts;
+    var at = atrasoDebts().sort(function(a,b){ var x = mesesDesde(a.desde,now), y = mesesDesde(b.desde,now); return ((y === null ? -1 : y) - (x === null ? -1 : x)) || (b.saldo - a.saldo); });
+    var di = diaDebts().sort(function(a,b){ return (b.juros - a.juros) || (b.saldo - a.saldo); });
     $('lista-titulo').textContent = ds.length ? ('Suas dívidas (' + ds.length + ')') : 'Suas dívidas';
+    var rs = $('d-resumo');
+    if(!at.length && !state.quitadas.length){ rs.hidden = true; }
+    else {
+      var cob = sum(at,function(d){ return d.saldo; }), qt = sum(at,payoff), eco = cob - qt, pct = cob > 0 ? eco/cob*100 : 0, ng = at.filter(function(d){ return d.neg; }).length;
+      var qs = state.quitadas, qe = sum(qs,function(q){ return q.e; });
+      rs.hidden = false;
+      rs.innerHTML = '<h2>Nome sujo</h2>' + (at.length ? '<dl class="result-grid">' +
+        '<div><dt>Para quitar tudo</dt><dd class="num">' + brl.format(qt) + '</dd></div>' +
+        '<div><dt>Cobrado hoje</dt><dd class="num">' + brl.format(cob) + '</dd></div>' +
+        '<div><dt>Economia com descontos</dt><dd class="num">' + brl.format(eco) + '<small>' + pctF.format(pct) + '% do cobrado</small></dd></div>' +
+        '<div><dt>Negativadas</dt><dd class="num">' + ng + ' de ' + at.length + '</dd></div></dl>' : '<p class="small muted">Nenhuma dívida em atraso. Boa!</p>') +
+        (qs.length ? '<p class="small">Você já quitou <strong>' + qs.length + '</strong> ' + (qs.length > 1 ? 'dívidas' : 'dívida') + ' e economizou <strong class="num pos">' + brl.format(qe) + '</strong>.</p>' : '');
+    }
     if(!ds.length){
-      $('lista').innerHTML = '<p class="muted" style="padding:14px 0">Nenhuma dívida ainda. Toque em Adicionar dívida e comece pela de maior juros.</p>';
+      $('lista').innerHTML = '<p class="muted" style="padding:14px 0">Nenhuma dívida ainda. Toque em Adicionar dívida. Se estiver negativada, escolha "Em atraso".</p>';
       return;
     }
-    $('lista').innerHTML = '<p class="muted small" style="padding:12px 0 0">Ordenadas pelo juro mais alto. Total: <span class="num">' + brl.format(total) + '</span></p><ul class="list">' + ds.map(function(d){
-      var conf = ui.confirmDel === d.id;
-      return '<li data-id="' + esc(d.id) + '">' +
-        '<div class="debt-head"><div class="debt-name"><strong>' + esc(d.nome) + '</strong><span class="pill neutral">' + esc(d.tipo) + '</span></div><span class="debt-amt num">' + brl.format(d.saldo) + '</span></div>' +
-        '<div class="debt-meta"><span class="pill ' + rateClass(d.juros) + ' num">' + pctText(d.juros) + '</span>' +
-          '<span class="num">Parcela ' + brl.format(d.parcela) + '</span><span>vence dia ' + d.dia + '</span>' +
-          (d.restantes !== null ? '<span>' + d.restantes + (d.restantes === 1 ? ' parcela restante' : ' parcelas restantes') + '</span>' : '') + '</div>' +
-        '<div class="btn-row">' +
-          '<button class="btn soft" type="button" data-act="pagar">Registrar pagamento</button>' +
-          '<button class="btn" type="button" data-act="editar">Editar</button>' +
-          '<button class="btn danger' + (conf ? ' confirm' : '') + '" type="button" data-act="excluir">' + (conf ? 'Confirmar exclusão' : 'Excluir') + '</button>' +
-        '</div></li>';
-    }).join('') + '</ul>';
+    $('lista').innerHTML = (at.length ? '<p class="muted small" style="padding:12px 0 0"><strong>Em atraso (nome sujo)</strong> · mais antigas primeiro</p><ul class="list">' + at.map(function(d){ return cardAtraso(d,now); }).join('') + '</ul>' : '') +
+      (di.length ? '<p class="muted small" style="padding:12px 0 0"><strong>Em dia</strong> · juro mais alto primeiro · total <span class="num">' + brl.format(sum(di,function(d){ return d.saldo; })) + '</span></p><ul class="list">' + di.map(function(d){ return cardDia(d,now); }).join('') + '</ul>' : '');
   }
 
   var form = $('form');
   $('f-tipo').innerHTML = TIPOS.map(function(t){ return '<option>' + t + '</option>'; }).join('');
+  function toggleSitu(){
+    var at = $('f-situ').value === 'atraso';
+    $('fg-atraso').hidden = !at; $('fg-neg').hidden = !at; $('fg-dia').hidden = at; $('fg-dia2').hidden = at;
+    $('l-saldo').textContent = at ? 'Valor atual cobrado (R$)' : 'Saldo devedor (R$)';
+    $('l-venc').textContent = at ? 'Pagar até (opcional)' : 'Próximo vencimento';
+    $('h-venc').textContent = at ? 'Se a oferta de desconto tem prazo, escolha a data final no calendário. "Valor para quitar" é a oferta do Serasa ou do credor.' : 'Escolha a data no calendário. Se a parcela se repete, o app calcula os meses seguintes a partir dela.';
+  }
+  $('f-situ').addEventListener('change',toggleSitu);
   function showForm(d){
     ui.editId = d ? d.id : null;
     $('form-titulo').textContent = d ? 'Editar dívida' : 'Nova dívida';
+    $('f-situ').value = d ? d.situ : 'atraso';
     $('f-nome').value = d ? d.nome : '';
     $('f-tipo').value = d ? d.tipo : TIPOS[0];
     $('f-saldo').value = d ? d.saldo : '';
-    $('f-parcela').value = d ? d.parcela : '';
-    $('f-juros').value = d ? d.juros : '';
-    $('f-dia').value = d ? d.dia : '';
+    $('f-orig').value = (d && d.orig > 0) ? d.orig : '';
+    $('f-quit').value = (d && d.quit > 0) ? d.quit : '';
+    $('f-desde').value = d ? d.desde : '';
+    $('f-parcela').value = (d && d.situ !== 'atraso') ? d.parcela : '';
+    $('f-juros').value = (d && d.situ !== 'atraso') ? d.juros : '';
     $('f-restantes').value = (d && d.restantes !== null) ? d.restantes : '';
+    $('f-neg').checked = d ? d.neg : true;
+    var vv = '';
+    if(d){ if(d.venc) vv = d.venc; else if(d.situ !== 'atraso') vv = iso(nextDueD(d,new Date()).date); }
+    $('f-venc').value = vv;
+    toggleSitu();
     $('form-erro').hidden = true;
     form.hidden = false;
     form.scrollIntoView({block:'nearest'});
     $('f-nome').focus();
   }
   function hideForm(){ form.hidden = true; ui.editId = null; }
-  $('add').addEventListener('click',function(){ showForm(null); });
+  $('add').addEventListener('click',function(){ ui.dSeg = 'lista'; applySegs(); showForm(null); });
   $('cancelar').addEventListener('click',hideForm);
   form.addEventListener('submit',function(e){
     e.preventDefault();
-    var v = {
-      nome: $('f-nome').value.trim(), tipo: $('f-tipo').value,
-      saldo: parseFloat($('f-saldo').value), parcela: parseFloat($('f-parcela').value),
-      juros: parseFloat($('f-juros').value), dia: parseInt($('f-dia').value,10),
-      restantes: $('f-restantes').value === '' ? null : parseInt($('f-restantes').value,10)
-    };
-    var err = [];
+    var situ = $('f-situ').value, at = situ === 'atraso', err = [];
+    var saldo = parseFloat($('f-saldo').value), orig = parseFloat($('f-orig').value), quit = parseFloat($('f-quit').value);
+    var venc = $('f-venc').value, desde = $('f-desde').value;
+    var v = {nome:$('f-nome').value.trim(), tipo:$('f-tipo').value, situ:situ, venc:venc};
     if(!v.nome) err.push('Dê um nome para a dívida.');
-    if(!(v.saldo > 0)) err.push('Informe o saldo devedor.');
-    if(!(v.parcela > 0)) err.push('Informe o valor da parcela mensal.');
-    if(!(v.juros >= 0)) err.push('Informe os juros ao mês (pode ser 0).');
-    if(!(v.dia >= 1 && v.dia <= 31)) err.push('O dia do vencimento vai de 1 a 31.');
-    if(v.restantes !== null && !(v.restantes >= 0)) err.push('Parcelas restantes não pode ser negativo.');
-    if(err.length){ var box = $('form-erro'); box.textContent = err.join(' '); box.hidden = false; return; }
-    if(ui.editId){
-      state.debts = state.debts.map(function(d){ return d.id === ui.editId ? Object.assign({id:d.id,exemplo:false},v) : d; });
+    if(venc && !pDate(venc)) err.push('Escolha uma data de vencimento válida.');
+    if(at){
+      if(!(saldo > 0) && orig > 0) saldo = orig;
+      if(!(saldo > 0)) err.push('Informe o valor da dívida (o atual ou o original).');
+      if(quit > 0 && saldo > 0 && quit > saldo) err.push('O valor para quitar não pode ser maior que o valor cobrado.');
+      if(desde && !RX_YM.test(desde)) err.push('Escolha um mês e ano válidos para o atraso.');
+      v.saldo = saldo; v.orig = orig > 0 ? orig : 0; v.quit = quit > 0 ? quit : 0; v.desde = desde || '';
+      v.parcela = 0; v.juros = 0; v.restantes = null; v.neg = $('f-neg').checked;
     } else {
-      state.debts.push(Object.assign({id:uid(),exemplo:false},v));
+      var parcela = parseFloat($('f-parcela').value), juros = parseFloat($('f-juros').value);
+      var rest = $('f-restantes').value === '' ? null : parseInt($('f-restantes').value,10);
+      if(!(saldo > 0)) err.push('Informe o saldo devedor.');
+      if(!(parcela > 0)) err.push('Informe o valor da parcela mensal.');
+      if(!(juros >= 0)) err.push('Informe os juros ao mês (pode ser 0).');
+      if(!pDate(venc)) err.push('Escolha no calendário a data do próximo vencimento.');
+      if(rest !== null && !(rest >= 0)) err.push('Parcelas restantes não pode ser negativo.');
+      v.saldo = saldo; v.parcela = parcela; v.juros = juros; v.restantes = rest; v.orig = 0; v.quit = 0; v.desde = ''; v.neg = false;
+    }
+    if(err.length){ var box = $('form-erro'); box.textContent = err.join(' '); box.hidden = false; return; }
+    v.dia = pDate(venc) ? +venc.slice(8,10) : 1;
+    if(ui.editId){
+      state.debts = state.debts.map(function(d){ return d.id === ui.editId ? cleanDebt(Object.assign({id:d.id,exemplo:false},v)) : d; });
+    } else {
+      state.debts.push(cleanDebt(Object.assign({id:uid(),exemplo:false},v)));
     }
     logEv((ui.editId ? 'Dívida editada: ' : 'Dívida adicionada: ') + v.nome + ' (' + brl.format(v.saldo) + ')');
     hideForm(); save(); renderAll(); toast('Dívida salva');
@@ -1355,19 +1677,33 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
     var li = b.closest('li'); var id = li.getAttribute('data-id');
     var d = state.debts.filter(function(x){ return x.id === id; })[0]; if(!d) return;
     var act = b.getAttribute('data-act');
-    if(act === 'editar'){ ui.confirmDel = null; renderLista(); showForm(d); return; }
+    if(act === 'editar'){ ui.confirmDel = null; ui.confirmPay = null; renderLista(); showForm(d); return; }
     if(act === 'excluir'){
+      ui.confirmPay = null;
       if(ui.confirmDel === id){ state.debts = state.debts.filter(function(x){ return x.id !== id; }); ui.confirmDel = null; logEv('Dívida excluída: ' + d.nome); save(); renderAll(); toast('Dívida excluída'); }
       else { ui.confirmDel = id; renderLista(); }
       return;
     }
-    if(act === 'pagar'){
+    if(act === 'quitei'){
       ui.confirmDel = null;
+      if(ui.confirmPay === id){
+        var pago = payoff(d), eco = economia(d);
+        state.quitadas.unshift({n:d.nome.slice(0,60), p:pago, e:eco, t:Date.now()}); state.quitadas.length = Math.min(state.quitadas.length,50);
+        state.debts = state.debts.filter(function(x){ return x.id !== id; }); ui.confirmPay = null;
+        logEv('Dívida quitada: ' + d.nome + ' por ' + brl.format(pago) + (eco > 0 ? ' (economia de ' + brl.format(eco) + ')' : ''));
+        save(); renderAll(); toast('Quitada!' + (eco > 0 ? ' Economia de ' + brl.format(eco) + '.' : '') + ' O credor tem até 5 dias úteis para tirar a negativação.');
+      } else { ui.confirmPay = id; renderLista(); }
+      return;
+    }
+    if(act === 'pagar'){
+      ui.confirmDel = null; ui.confirmPay = null;
       var novo = d.saldo*(1 + d.juros/100) - d.parcela;
       if(novo <= 0.005){ state.debts = state.debts.filter(function(x){ return x.id !== id; }); logEv('Dívida quitada: ' + d.nome); toast('Dívida quitada'); }
       else {
         d.saldo = Math.round(novo*100)/100;
         if(d.restantes !== null) d.restantes = Math.max(0,d.restantes - 1);
+        var pv = pDate(d.venc);
+        if(pv) d.venc = iso(addMonthClamp(pv.getFullYear(),pv.getMonth(),d.dia || pv.getDate(),1));
         d.exemplo = false;
         logEv('Pagamento registrado em ' + d.nome + '. Novo saldo: ' + brl.format(d.saldo));
         toast('Pagamento registrado. Novo saldo: ' + brl.format(d.saldo));
@@ -1521,8 +1857,8 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
       '</tbody></table></div>' +
       '<p class="row-between" style="margin-top:4px"><span>Libera por mês</span><strong class="num pos" style="font:700 20px var(--font-display)">' + brl.format(libera) + '</strong></p>';
     var disp = Math.max(c.sobra,0) + libera;
-    if(state.debts.length && disp > 0){
-      var atual = simulate(state.debts,state.extra,true), novo = simulate(state.debts,disp,true);
+    if(diaDebts().length && disp > 0){
+      var atual = simulate(diaDebts(),state.extra,true), novo = simulate(diaDebts(),disp,true);
       html += '<div class="stack" style="gap:8px;border-top:1px solid var(--line);padding-top:12px">' +
         '<p class="small">Somando a sobra do mês (' + brl.format(Math.max(c.sobra,0)) + '), dá <strong class="num">' + brl.format(disp) + '</strong> por mês para antecipar dívidas.</p>';
       if(novo.months !== null){
@@ -1533,8 +1869,8 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
         html += '<p class="small error">Mesmo com esse valor alguma dívida não zera. Veja o Plano.</p>';
       }
       html += '<button class="btn soft" type="button" data-act="usar" style="align-self:flex-start">Usar ' + brl.format(disp) + ' no Plano</button></div>';
-    } else if(!state.debts.length && libera > 0){
-      html += '<p class="small muted">Sem dívidas cadastradas, esse valor pode ir para a reserva de emergência ou para os seus aportes em Investir.</p>';
+    } else if(!diaDebts().length && libera > 0){
+      html += atrasoDebts().length ? '<p class="small muted">Esse valor pode reforçar o plano para limpar o nome, na aba Plano.</p>' : '<p class="small muted">Sem dívidas cadastradas, esse valor pode ir para a reserva de emergência ou para os seus aportes em Investir.</p>';
     }
     out.innerHTML = html;
   }
@@ -1638,9 +1974,9 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
 
   /* ---------- Plano ---------- */
   function renderPlano(){
-    var ds = state.debts, res = $('plan-res'), ord = $('plan-ordem'), strat = state.estrategia;
+    var ds = diaDebts(), res = $('plan-res'), ord = $('plan-ordem'), strat = state.estrategia;
     if(!ds.length){
-      res.innerHTML = '<p class="muted small">Cadastre suas dívidas para ver em quanto tempo você zera tudo.</p>';
+      res.innerHTML = '<p class="muted small">Cadastre dívidas em dia (com parcela e juros) para ver em quanto tempo você zera tudo.</p>';
       ord.innerHTML = '<p class="muted small">A ordem de pagamento aparece aqui.</p>';
       renderPlanoExtras(ds,null,null);
       return;
@@ -1715,6 +2051,110 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
   Array.prototype.forEach.call(document.querySelectorAll('[data-e]'),function(b){
     b.addEventListener('click',function(){ state.estrategia = b.getAttribute('data-e'); logEv('Estratégia do plano: ' + (state.estrategia === 'bola' ? 'bola de neve' : 'avalanche')); save(); renderAll(); });
   });
+
+
+  /* ---------- Idade das dívidas ---------- */
+  function renderIdade(){
+    var now = new Date(), host = $('idade-box'), tab = $('idade-tab'), at = atrasoDebts();
+    Array.prototype.forEach.call(document.querySelectorAll('[data-io]'),function(b){ b.setAttribute('aria-pressed',b.getAttribute('data-io') === ui.idadeOrd ? 'true' : 'false'); });
+    if(!at.length){ host.innerHTML = '<p class="muted small">Cadastre dívidas em atraso, com o mês em que venceram, para ver a linha do tempo.</p>'; tab.innerHTML = ''; return; }
+    var withD = at.filter(function(d){ return mesesDesde(d.desde,now) !== null; }), noD = at.filter(function(d){ return mesesDesde(d.desde,now) === null; });
+    withD.sort(ui.idadeOrd === 'valor' ? function(a,b){ return payoff(b) - payoff(a); } : function(a,b){ return mesesDesde(b.desde,now) - mesesDesde(a.desde,now); });
+    var maxA = Math.max(72,Math.max.apply(null,withD.map(function(d){ return mesesDesde(d.desde,now); }).concat([0])));
+    var top = Math.ceil(maxA*1.05/12)*12, html = '';
+    if(withD.length){
+      html = '<div class="age">' + withD.map(function(d){
+        var m = mesesDesde(d.desde,now), old = m >= 60, w = m/top*100;
+        var st = old ? '<span class="pill neutral">passou de 5 anos</span>' : (m >= 48 && d.neg ? '<span class="pill accent">faltam ' + (60 - m) + (60 - m === 1 ? ' mês' : ' meses') + ' para 5 anos</span>' : '');
+        return '<div class="age-row"><div class="age-top"><span class="nm">' + esc(d.nome) + '</span><span class="tm num">' + ageText(m) + '</span></div>' +
+          '<div class="bar" role="img" aria-label="' + esc(d.nome) + ': ' + ageText(m) + ' em atraso"><i class="' + (old ? 'old' : '') + '" style="width:' + Math.max(w,1.5) + '%"></i><span class="tick" style="left:' + (60/top*100) + '%"></span></div>' +
+          '<div class="small muted num">Para quitar ' + brl.format(payoff(d)) + ' · desde ' + fmtYM(d.desde) + (st ? ' ' : '') + '</div>' + (st ? '<div>' + st + '</div>' : '') + '</div>';
+      }).join('') + '</div>' +
+      '<div class="scale" aria-hidden="true" style="margin-top:6px"><span style="left:0">0</span><span style="left:' + (60/top*100) + '%;transform:translateX(-50%)">5 anos</span><span style="right:0">' + (top/12) + ' anos</span></div>' +
+      '<p class="small muted">A marca no gráfico indica 5 anos, o limite da negativação. Barras cinza já passaram dele.</p>';
+    }
+    if(noD.length) html += '<p class="small muted">Sem data do atraso (edite para incluir): ' + noD.map(function(d){ return esc(d.nome); }).join(', ') + '.</p>';
+    host.innerHTML = html;
+    tab.innerHTML = '<table><thead><tr><th>Dívida</th><th>Desde</th><th>Tempo</th><th>Para quitar</th><th>Sai do cadastro</th></tr></thead><tbody>' + withD.concat(noD).map(function(d){
+      var m = mesesDesde(d.desde,now);
+      return '<tr><td>' + esc(d.nome) + '</td><td>' + (d.desde ? fmtYM(d.desde) : '—') + '</td><td>' + (m !== null ? ageText(m) : '—') + '</td><td class="num">' + brl.format(payoff(d)) + '</td><td>' + (!d.neg || m === null ? '—' : (m >= 60 ? 'já passou de 5 anos' : fmtYM(ymPlus(d.desde,60)))) + '</td></tr>';
+    }).join('') + '</tbody></table>';
+  }
+
+  /* ---------- Plano para limpar o nome ---------- */
+  var MODO_TXT = {
+    rec:'Primeiro as ofertas que vencem em até 60 dias, depois as mais baratas de quitar (limpa o nome mais rápido). Dívidas com mais de 5 anos ficam por último.',
+    menor:'Paga primeiro a dívida mais barata de quitar. Cada pagamento tira um credor da lista e dá motivação.',
+    desc:'Paga primeiro onde o desconto em reais é maior. Pode render mais economia, mas demora mais para quitar a primeira.'
+  };
+  function renderPlanoAtraso(){
+    var at = atrasoDebts(), now = new Date(), res = $('pa-res'), ord = $('pa-ord'), host = $('charta'), tab = $('pa-tab'), mt = $('pa-metas');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-pm]'),function(b){ b.setAttribute('aria-pressed',b.getAttribute('data-pm') === state.planoModo ? 'true' : 'false'); });
+    $('pa-modo-txt').textContent = MODO_TXT[state.planoModo];
+    var c = ctx(curYM());
+    $('verba-hint').textContent = c.ent > 0 ? 'Sobra do mês nos seus gastos: ' + brl.format(Math.max(c.sobra,0)) + '. Esse plano é separado dos gastos mensais.' : 'Esse plano é separado dos gastos mensais.';
+    if(!at.length){
+      res.innerHTML = '<p class="muted small">Cadastre suas dívidas em atraso na aba Dívidas (situação "Em atraso") para montar o plano.</p>';
+      ord.innerHTML = ''; tab.innerHTML = ''; mt.innerHTML = '<p class="muted small">Sem dívidas em atraso.</p>';
+      host._re = null; host.innerHTML = '<p class="chart-empty">Cadastre dívidas em atraso para ver a evolução.</p>';
+      return;
+    }
+    var p = planoAtraso(at,state.verba,state.agora,state.planoModo,now), disp = state.verba + state.agora;
+    var pays = p.ordem.filter(function(x){ return x.mes; }).length;
+    var html = '<dl class="result-grid">' +
+      '<div><dt>Para quitar tudo</dt><dd class="num">' + brl.format(p.total) + '<small>economia de ' + brl.format(p.econTot) + '</small></dd></div>' +
+      '<div><dt>Nome limpo em</dt><dd>' + (p.fim !== null ? fmtDur(p.fim) + '<small>' + monthLabel(p.fim - 1) + '</small>' : 'Ainda não zera<small>aumente o valor por mês</small>') + '</dd></div>' +
+      '<div><dt>Cobertas pelo plano</dt><dd class="num">' + pays + ' de ' + p.ordem.length + '</dd></div>' +
+      '<div><dt>Você economiza</dt><dd class="num">' + brl.format(p.econPaga) + '<small>nas dívidas cobertas</small></dd></div></dl>';
+    if(disp <= 0) html += '<p class="small muted" style="margin-top:12px">Informe quanto pode pagar por mês (ou quanto tem agora) para ver a ordem e os prazos.</p>';
+    p.perdidas.forEach(function(x){
+      html += '<div class="insight"><span class="pill warn">Oferta em risco</span><p>' + esc(x.d.nome) + ': a oferta vale até ' + fmtD(pDate(x.d.venc)) + ', mas ' + (x.mes ? 'o plano só paga em ' + monthLabel(x.mes - 1) : 'a verba atual não cobre') + '. Tente renegociar o prazo ou aumente o valor.</p></div>';
+    });
+    p.expiradas.forEach(function(x){
+      html += '<div class="insight"><span class="pill neutral">Oferta vencida</span><p>' + esc(x.d.nome) + ': a data da oferta já passou. Confirme o valor atualizado antes de pagar.</p></div>';
+    });
+    res.innerHTML = html;
+    ord.innerHTML = '<ul class="list">' + p.ordem.map(function(x,i){
+      var why = [], vd = pDate(x.d.venc);
+      if(x.dl !== null && x.dl >= 0) why.push('oferta até ' + fmtD(vd) + (x.dl <= 60 ? ' (em ' + x.dl + (x.dl === 1 ? ' dia' : ' dias') + ')' : ''));
+      if(x.old) why.push('mais de 5 anos: confira o CPF antes de pagar');
+      if(!(x.d.quit > 0)) why.push('sem oferta cadastrada: procure desconto antes de pagar');
+      return '<li class="plan-item"><span class="rank" aria-hidden="true">' + (i+1) + '</span><div>' +
+        '<div class="debt-head"><div class="debt-name"><strong>' + esc(x.d.nome) + '</strong>' + (x.d.neg ? '<span class="pill bad">Negativada</span>' : '') + '</div><span class="num">' + brl.format(x.cost) + '</span></div>' +
+        '<div class="debt-meta">' + (x.econ > 0 ? '<span class="pill ok num">economia ' + brl.format(x.econ) + '</span>' : '') +
+        '<span>' + (x.mes ? 'pagar em ' + monthLabel(x.mes - 1) : 'fora do plano com o valor atual') + '</span></div>' +
+        (why.length ? '<p class="small muted" style="margin:0">' + why.join(' · ') + '.</p>' : '') + '</div></li>';
+    }).join('') + '</ul>';
+    var shown = p.months.slice(0,24);
+    tab.innerHTML = '<table class="wrap"><thead><tr><th>Mês</th><th>Paga</th><th>Total</th><th>Sobra</th></tr></thead><tbody>' + shown.map(function(m){
+      return '<tr><td>' + esc(monthLabel(m.m - 1)) + '</td><td>' + (m.pagos.length ? m.pagos.map(function(x){ return esc(x.d.nome); }).join(', ') : 'só acumula') + '</td><td class="num">' + brl0.format(m.gasto) + '</td><td class="num">' + brl0.format(m.sobra) + '</td></tr>';
+    }).join('') + '</tbody></table>' + (p.months.length > 24 ? '<p class="small muted">Mostrando os primeiros 24 meses.</p>' : '');
+    var H = p.months.length;
+    if(H >= 1){
+      var xt = xTicksFor(H);
+      host._re = function(){ lineChart(host,{
+        series:[{name:'Falta pagar',cls:1,values:p.curve}],
+        xTicks:xt.ticks, xUnit:xt.unit, area:true,
+        head:function(i){ return i === 0 ? 'Hoje' : monthLabel(i - 1) + ' · mês ' + i; },
+        valFmt:function(v){ return brl0.format(v); }
+      }); };
+      host._re();
+    } else { host._re = null; host.innerHTML = '<p class="chart-empty">Sem dados para o gráfico.</p>'; }
+    if(p.total <= state.agora){ mt.innerHTML = '<p class="small">O valor que você tem agora já cobre tudo.</p>'; }
+    else {
+      mt.innerHTML = '<ul class="list">' + [3,6,12].map(function(n){
+        var v = verbaPara(at,state.agora,n,state.planoModo,now), ok = state.verba >= v;
+        return '<li><div class="debt-head"><strong>Limpar em ' + n + ' meses</strong><span class="num">' + (v > 0 ? brl0.format(v) + ' por mês' : 'sem verba mensal') + '</span></div>' + (ok ? '<div class="debt-meta"><span class="pill ok">você já cobre</span></div>' : '') + '</li>';
+      }).join('') + '</ul><p class="small muted">Cálculo com o valor que você tem agora e a ordem escolhida acima.</p>';
+    }
+  }
+  bindNum('verba','verba',0,1e9,null);
+  bindNum('agora','agora',0,1e9,null);
+  $('verba-sobra').addEventListener('click',function(){ state.verba = Math.round(Math.max(ctx(curYM()).sobra,0)*100)/100; save(); syncInputs(); renderAll(); });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-pm]'),function(b){ b.addEventListener('click',function(){ state.planoModo = b.getAttribute('data-pm'); save(); renderAll(); }); });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-dd]'),function(b){ b.addEventListener('click',function(){ ui.dSeg = b.getAttribute('data-dd'); applySegs(); renderIdade(); }); });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-pp]'),function(b){ b.addEventListener('click',function(){ ui.pSeg = b.getAttribute('data-pp'); applySegs(); renderPlanoAtraso(); renderPlano(); }); });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-io]'),function(b){ b.addEventListener('click',function(){ ui.idadeOrd = b.getAttribute('data-io'); renderIdade(); }); });
 
   /* ---------- Investir ---------- */
   function renderSteps(){
@@ -2276,7 +2716,7 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
     saveFile('gastos-e-receitas.csv',csvOut(rows));
   });
   $('ex-div').addEventListener('click',function(){
-    var rows = [['Dívida','Tipo','Saldo','Parcela','Juros % ao mês','Dia do vencimento','Parcelas restantes']].concat(state.debts.map(function(d){ return [d.nome,d.tipo,csvNum(d.saldo),csvNum(d.parcela),csvNum(d.juros),d.dia,d.restantes === null ? '' : d.restantes]; }));
+    var rows = [['Dívida','Tipo','Situação','Valor original','Valor cobrado ou saldo','Valor para quitar','Parcela','Juros % ao mês','Vencimento','Atrasada desde','Parcelas restantes']].concat(state.debts.map(function(d){ var at = d.situ === 'atraso'; return [d.nome,d.tipo,at ? 'Em atraso' : 'Em dia',d.orig > 0 ? csvNum(d.orig) : '',csvNum(d.saldo),d.quit > 0 ? csvNum(d.quit) : '',at ? '' : csvNum(d.parcela),at ? '' : csvNum(d.juros),d.venc || '',d.desde || '',d.restantes === null ? '' : d.restantes]; }));
     saveFile('dividas.csv',csvOut(rows));
   });
   $('ex-json').addEventListener('click',function(){ saveFile('backup-mapa-das-dividas.json',JSON.stringify(state,null,2)); });
@@ -2565,7 +3005,8 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
   /* ---------- Navegação ---------- */
   function applySegs(){
     function sync(attr,val){ Array.prototype.forEach.call(document.querySelectorAll('[' + attr + ']'),function(b){ b.setAttribute('aria-pressed',b.getAttribute(attr) === val ? 'true' : 'false'); }); }
-    sync('data-g',ui.gSeg); sync('data-i',ui.iSeg); sync('data-m',ui.mSeg);
+    sync('data-g',ui.gSeg); sync('data-i',ui.iSeg); sync('data-m',ui.mSeg); sync('data-dd',ui.dSeg); sync('data-pp',ui.pSeg);
+    $('d-lista').hidden = ui.dSeg !== 'lista'; $('d-idade').hidden = ui.dSeg !== 'idade'; $('p-atraso').hidden = ui.pSeg !== 'atraso'; $('p-dia').hidden = ui.pSeg !== 'dia';
     $('g-mes').hidden = ui.gSeg !== 'mes'; $('g-orc').hidden = ui.gSeg !== 'orc'; $('g-cortar').hidden = ui.gSeg !== 'cortar';
     $('i-caminho').hidden = ui.iSeg !== 'caminho'; $('i-sim').hidden = ui.iSeg !== 'sim'; $('i-metas').hidden = ui.iSeg !== 'metas';
     ['pat','log','ajuda','dados'].forEach(function(k){ $('m-' + k).hidden = ui.mSeg !== k; });
@@ -2589,6 +3030,7 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
     e.preventDefault();
     var alvo = a.getAttribute('data-go');
     if(alvo === 'gastos-cortar'){ ui.gSeg = 'cortar'; applySegs(); renderGastos(); go('gastos'); }
+    else if(alvo === 'plano-atraso'){ ui.pSeg = 'atraso'; applySegs(); go('plano'); }
     else go(alvo);
   });
   window.addEventListener('hashchange',function(){ var n = location.hash.replace('#',''); if(n !== ui.view) show(n); });
@@ -2599,6 +3041,7 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
   }
   function syncInputs(){
     $('renda').value = state.renda > 0 ? state.renda : ''; $('extra').value = state.extra > 0 ? state.extra : '';
+    $('verba').value = state.verba > 0 ? state.verba : ''; $('agora').value = state.agora > 0 ? state.agora : '';
     $('aporte').value = state.aporte > 0 ? state.aporte : ''; $('reserva').value = state.reserva > 0 ? state.reserva : '';
     $('taxa').value = state.taxa; $('sim-ini').value = state.inicial > 0 ? state.inicial : ''; $('sim-anos').value = state.anos;
     $('reserva-meses').value = String(state.reservaMeses); $('corte').value = state.corte;
@@ -2608,7 +3051,7 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
       state.debts.some(function(d){ return d.exemplo; }) || state.tx.some(function(t){ return t.exemplo; }) ||
       state.metas.some(function(m){ return m.exemplo; }) || state.ativos.some(function(a){ return a.exemplo; });
     $('exemplo').hidden = !ex;
-    renderPainel(); renderLista(); renderGastos(); renderPlano(); renderInvest(); renderMais();
+    renderPainel(); renderLista(); renderIdade(); renderGastos(); renderPlano(); renderPlanoAtraso(); renderInvest(); renderMais();
   }
 
   /* ---------- Atalhos e lançamento rápido ---------- */
@@ -2647,7 +3090,7 @@ details.gl>p,.prose p{margin-top:8px;color:var(--muted);font-size:14px}
   fillCats('despesa',null);
   renderAjuda();
   applySegs(); syncInputs(); renderAll(); show(location.hash.replace('#',''));
-  if(ro) ['chart','chart6','chartd','chartp'].forEach(function(id){ ro.observe($(id)); });
+  if(ro) ['chart','chart6','chartd','chartp','charta'].forEach(function(id){ ro.observe($(id)); });
   try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
   if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
     window.addEventListener('load',function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
