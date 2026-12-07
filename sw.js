@@ -1,57 +1,19 @@
-const V = 'mapa-dividas-bb9d632c';
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
-
-self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(V).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
-});
-
-self.addEventListener('activate', function (e) {
-  e.waitUntil(
-    caches.keys()
-      .then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== V; }).map(function (k) { return caches.delete(k); })); })
-      .then(function () { return self.clients.claim(); })
-  );
-});
-
-self.addEventListener('fetch', function (e) {
-  var req = e.request;
-  if (req.method !== 'GET') return;
-  var url = new URL(req.url);
-
-  // Página: tenta a rede primeiro (pega versões novas) e cai para a cópia guardada sem internet.
-  if (req.mode === 'navigate') {
-    e.respondWith(
-      fetch(req).then(function (r) {
-        if (r.ok) { var copy = r.clone(); caches.open(V).then(function (c) { c.put('index.html', copy); }); }
-        return r;
-      }).catch(function () { return caches.match('index.html'); })
-    );
-    return;
-  }
-
-  // Arquivos do próprio app: usa a cópia guardada.
-  if (url.origin === self.location.origin) {
-    e.respondWith(
-      caches.match(req).then(function (hit) {
-        return hit || fetch(req).then(function (r) {
-          if (r.ok) { var copy = r.clone(); caches.open(V).then(function (c) { c.put(req, copy); }); }
-          return r;
-        });
-      })
-    );
-    return;
-  }
-
-  // Fontes do Google: guarda na primeira vez para funcionar offline.
-  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
-    e.respondWith(
-      caches.match(req).then(function (hit) {
-        var net = fetch(req).then(function (r) {
-          var copy = r.clone(); caches.open(V).then(function (c) { c.put(req, copy); });
-          return r;
-        }).catch(function () { return hit; });
-        return hit || net;
-      })
-    );
-  }
+const CACHE='mapa-dividas-v2';
+const CORE=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png'];
+self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+self.addEventListener('fetch',e=>{
+  const r=e.request;if(r.method!=='GET')return;
+  const u=new URL(r.url);
+  const ok=u.origin===location.origin||u.hostname==='fonts.googleapis.com'||u.hostname==='fonts.gstatic.com';
+  if(!ok)return;
+  e.respondWith(caches.open(CACHE).then(async c=>{
+    const hit=await c.match(r,{ignoreSearch:true});
+    const net=fetch(r).then(res=>{if(res&&(res.ok||res.type==='opaque'))c.put(r,res.clone());return res}).catch(()=>null);
+    if(hit)return hit;
+    const res=await net;
+    if(res)return res;
+    if(r.mode==='navigate')return c.match('index.html');
+    return Response.error();
+  }));
 });
