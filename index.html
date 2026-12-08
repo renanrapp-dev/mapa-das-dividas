@@ -307,6 +307,7 @@ function cleanDebt(d){
     juros:situ==='atraso'?0:Math.max(0,num(d.juros,0)),dia:Math.min(31,Math.max(1,dia)),restantes:situ==='atraso'?null:rest,
     venc:venc,desde:(typeof d.desde==='string'&&RX_YM.test(d.desde))?d.desde:'',
     neg:(d.neg===undefined||d.neg===null)?situ==='atraso':!!d.neg,exemplo:!!d.exemplo}}
+function cleanPg(o){var out={};if(o&&typeof o==='object')Object.keys(o).filter(isYM).slice(-60).forEach(function(k){if(o[k]===true||o[k]===false)out[k]=o[k]});return out}
 function cleanOrc(o){var out={};if(!o||typeof o!=='object')return out;CATS_D.forEach(function(k){var v=num(o[k[0]],0);if(v>0)out[k[0]]=Math.min(v,1e9)});return out}
 function cleanHist(h){var out={};if(!h||typeof h!=='object')return out;Object.keys(h).filter(isYM).sort().slice(-36).forEach(function(k){var e=h[k]||{};out[k]={a:num(e.a,0),d:num(e.d,0),pl:num(e.pl,0)}});return out}
 function sanitize(s){
@@ -322,7 +323,7 @@ function sanitize(s){
     debts:s.debts.map(cleanDebt),
     tx:txIn.map(function(t){var tipo=t.tipo==='receita'?'receita':'despesa';var names=tipo==='receita'?CATS_R:CATS_D.map(function(c){return c[0]});
       return{id:String(t.id||uid()).slice(0,20),tipo:tipo,desc:String(t.desc||'Sem descrição').slice(0,60),valor:Math.max(0,num(t.valor,0)),
-        cat:names.indexOf(t.cat)>=0?t.cat:'Outros',mes:isYM(t.mes)?t.mes:curYM(),dia:clamp(Math.round(num(t.dia,0)),0,31),rec:!!t.rec,meses:t.rec?clamp(Math.round(num(t.meses,0)),0,120):0,dv:t.dv?String(t.dv).slice(0,20):'',exemplo:!!t.exemplo}}),
+        cat:names.indexOf(t.cat)>=0?t.cat:'Outros',mes:isYM(t.mes)?t.mes:curYM(),dia:clamp(Math.round(num(t.dia,0)),0,31),rec:!!t.rec,meses:t.rec?clamp(Math.round(num(t.meses,0)),0,120):0,dv:t.dv?String(t.dv).slice(0,20):'',pg:cleanPg(t.pg),exemplo:!!t.exemplo}}),
     metas:metasIn.map(function(m){return{id:String(m.id||uid()).slice(0,20),nome:String(m.nome||'Meta').slice(0,60),alvo:Math.max(0,num(m.alvo,0)),guardado:Math.max(0,num(m.guardado,0)),mes:isYM(m.mes)?m.mes:addMonths(curYM(),12),exemplo:!!m.exemplo}}),
     reserva:has('reserva')?Math.max(0,num(s.reserva,0)):(inEx?800:0),aporte:has('aporte')?Math.max(0,num(s.aporte,0)):(inEx?300:0),
     exemploInv:has('exemploInv')?!!s.exemploInv:inEx,reservaMeses:[3,6,12].indexOf(Number(s.reservaMeses))>=0?Number(s.reservaMeses):6,
@@ -539,6 +540,7 @@ function orcWorst(c){
   var w=0;CATS_D.forEach(function(k){var l=cts(state.orcamento[k[0]]||0);if(l>0){var p=(c.porCat[k[0]]||0)/l*100;if(p>w)w=p}});return w;
 }
 function viewGastos(){
+  if(ui.page==='rcb')return viewRcb();
   var c=ctx(ui.ym),w=orcWorst(c),neg=c.sobra<0;
   var head='<div class="month-nav"><button class="icon-btn" data-a="mprev" aria-label="Mês anterior">'+ic('chl')+'</button><b>'+esc(ymLabel(ui.ym))+'</b><button class="icon-btn" data-a="mnext" aria-label="Próximo mês">'+ic('chr')+'</button></div>';
   var sum1='<section class="card"><div class="eyebrow">Gasto no mês</div>'+cu(c.desp,'gasto-'+ui.ym)+
@@ -566,8 +568,8 @@ function ciclos(ym){
   var by={};c.rec.forEach(function(t){var d=Math.max(1,effDay(t,ym));by[d]=by[d]||{d:d,v:0,n:[]};by[d].v+=cts(t.valor);by[d].n.push(t.desc)});
   var starts=Object.keys(by).map(Number).sort(function(a,b){return a-b}).map(function(d){return by[d]});
   var paidD={};c.des.forEach(function(t){if(t.dv&&t.mes===ym)paidD[t.dv]=1});
-  var items=c.des.map(function(t){var d=effDay(t,ym);return{n:t.desc,v:cts(t.valor),d:d,paid:d>0&&d<=hoje}});
-  if(ym>=cur)diaDebts().forEach(function(d){if(paidD[d.id])return;items.push({n:d.nome+' (parcela)',v:cts(d.parcela),d:Math.min(d.dia||1,dim),paid:false})});
+  var items=c.des.map(function(t){var d=effDay(t,ym),auto=d>0&&d<=hoje,pg=t.pg&&t.pg[ym];return{k:'tx',id:t.id,n:t.desc,v:cts(t.valor),d:d,paid:(pg===true||pg===false)?pg:auto}});
+  if(ym>=cur)diaDebts().forEach(function(d){if(paidD[d.id])return;items.push({k:'debt',id:d.id,n:d.nome+' (parcela)',v:cts(d.parcela),d:Math.min(d.dia||1,dim),paid:false})});
   var sem=items.filter(function(i){return i.d===0}),dated=items.filter(function(i){return i.d>0});
   var first=starts.length?starts[0].d:1;
   var antes=dated.filter(function(i){return i.d<first});
@@ -577,26 +579,30 @@ function ciclos(ym){
     s.sobra=s.v-s.pago-s.falta});
   return{ym:ym,cur:ym===cur,hoje:hoje,starts:starts,antes:antes,sem:sem,caiu:sum(starts.filter(function(s){return s.caiu}),function(s){return s.v}),vai:sum(starts.filter(function(s){return !s.caiu}),function(s){return s.v}),base:c.baseRenda}
 }
-function rcbHTML(){
-  var R=ciclos(ui.ym);
-  if(!R.starts.length)return '<p class="small muted">Lance suas receitas com a data em que caem (ex.: dia 6 e dia 20), marcando <b>Repete todo mês</b>. Aí o app mostra o que já caiu, o que ainda vai cair e quais contas cada recebimento paga.</p><button class="btn primary block" data-a="rcb-new">Lançar receita</button>';
-  function ln(it){return '<div class="row small" style="padding:3px 0"><span style="min-width:0;overflow-wrap:anywhere">'+(it.paid?ic('check','sm'):'<span class="muted">·</span>')+' dia '+it.d+' · '+esc(it.n)+'</span><b class="num" style="white-space:nowrap;'+(it.paid?'color:var(--muted);font-weight:500':'')+'">'+M(it.v)+'</b></div>'}
-  function lst(a){return a.slice(0,5).map(ln).join('')+(a.length>5?'<p class="xs muted">e mais '+(a.length-5)+' contas</p>':'')}
-  var h='<div class="tiles" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="tile"><small>Já caiu</small><b style="color:var(--ok)">'+M(R.caiu)+'</b></div><div class="tile"><small>Ainda vai cair</small><b>'+M(R.vai)+'</b></div></div>';
-  if(R.antes.length)h+='<div class="card" style="box-shadow:none;margin:0;padding:14px"><b style="font-weight:600">Antes do 1º recebimento</b><p class="xs muted">Contas dos dias 1 a '+(R.starts[0].d-1)+', pagas com o recebimento do mês anterior.</p>'+lst(R.antes)+'</div>';
-  R.starts.forEach(function(s){
-    var pct=s.v>0?(s.pago+s.falta)/s.v*100:0,neg=s.sobra<0;
-    h+='<div class="card" style="box-shadow:none;margin:0;padding:14px"><div class="row"><div><div class="eyebrow">Dia '+s.d+' · contas até dia '+s.end+'</div><div class="mid">'+M(s.v)+'</div></div>'+
-      (R.cur?(s.caiu?pill('ok','check','Caiu'):pill('neutral','cal',s.dias===1?'cai amanhã':'cai em '+s.dias+' dias')):(R.ym<curYM()?pill('ok','check','Recebido'):pill('neutral','cal','Previsto')))+'</div>'+
-      '<div class="bar" role="img" aria-label="'+Math.round(pct)+'% usado">'+'<i class="fill '+barCls(pct)+'" style="width:'+clamp(pct,0,100)+'%"></i></div>'+
-      '<div class="row small"><span class="muted">Já pago</span><b class="num">'+M(s.pago)+'</b></div><div class="row small"><span class="muted">Falta pagar</span><b class="num">'+M(s.falta)+'</b></div>'+
-      '<div class="row"><span>'+(neg?'Falta cobrir':'Sobra deste recebimento')+'</span><b class="mid" style="font-size:18px;color:var(--'+(neg?'bad':'ok')+')">'+M(Math.abs(s.sobra))+'</b></div>'+
-      (s.its.length?'<details><summary class="small" style="min-height:40px;display:flex;align-items:center;cursor:pointer;color:var(--accent);font-weight:600">Ver as '+s.its.length+(s.its.length===1?' conta':' contas')+'</summary>'+lst(s.its)+'</details>':'<p class="xs muted">Nenhuma conta com data neste período.</p>')+'</div>';
-  });
-  if(R.sem.length)h+='<p class="xs muted">'+R.sem.length+(R.sem.length===1?' gasto sem dia definido':' gastos sem dia definido')+' ('+M(sum(R.sem,function(x){return x.v}))+') não entra nas contas acima.</p>';
-  if(R.base)h+='';
-  return '<p class="small muted">'+esc(ymLabel(ui.ym))+'. Cada recebimento paga as contas até o próximo.</p>'+h;
+function rcbRow(it){
+  return '<div class="row" style="gap:6px;padding:2px 0"><button class="icon-btn" style="width:44px;height:44px;flex:none" data-a="'+(it.k==='debt'?'rcb-pay':'rcb-tog')+'" data-id="'+esc(it.id)+'" data-p="'+(it.paid?1:0)+'" aria-label="'+(it.paid?'Desmarcar pagamento de ':'Marcar como pago: ')+esc(it.n)+'" aria-pressed="'+it.paid+'"><span style="width:26px;height:26px;border-radius:50%;display:grid;place-items:center;border:2px solid '+(it.paid?'var(--ok)':'var(--line)')+';background:'+(it.paid?'var(--ok)':'transparent')+';color:#fff">'+(it.paid?ic('check','sm'):'')+'</span></button>'+
+    '<div style="flex:1;min-width:0;'+(it.paid?'opacity:.6':'')+'"><div style="overflow-wrap:anywhere;font-weight:500">'+esc(it.n)+'</div><div class="xs muted">'+(it.d?'dia '+it.d:'sem dia')+(it.paid?' · pago':'')+'</div></div><b class="num" style="white-space:nowrap;font-weight:600;'+(it.paid?'opacity:.6':'')+'">'+M(it.v)+'</b></div>';
 }
+function viewRcb(){
+  var R=ciclos(ui.ym),neutro=R.cur?0:0;
+  var head=topbarBack('Recebimentos')+'<div class="month-nav"><button class="icon-btn" data-a="mprev" aria-label="Mês anterior">'+ic('chl')+'</button><b>'+esc(ymLabel(ui.ym))+'</b><button class="icon-btn" data-a="mnext" aria-label="Próximo mês">'+ic('chr')+'</button></div>';
+  if(!R.starts.length)return head+'<section class="card"><h2>Nenhum recebimento neste mês</h2><p class="small muted">Lance suas receitas com a data em que caem (ex.: dia 6 e dia 20), marcando <b>Repete todo mês</b>. Aí o app mostra o que já caiu, o que ainda vai cair e quais contas cada recebimento paga.</p><button class="btn primary block" data-a="rcb-new">Lançar receita</button></section>';
+  var h=head+'<div class="stats l card"><div><dt>Já caiu</dt><dd class="num" style="color:var(--ok)">'+M(R.caiu)+'</dd></div><div><dt>Ainda vai cair</dt><dd class="num">'+M(R.vai)+'</dd></div></div>'+
+    '<p class="xs muted" style="margin:-4px 2px 14px">Toque no círculo para marcar uma conta como paga. Cada recebimento paga as contas até o próximo.</p>';
+  if(R.antes.length)h+='<section class="card"><h2>Antes do 1º recebimento</h2><p class="xs muted">Contas dos dias 1 a '+(R.starts[0].d-1)+', pagas com o recebimento do mês anterior.</p>'+R.antes.map(rcbRow).join('')+'</section>';
+  R.starts.forEach(function(st){
+    var pct=st.v>0?(st.pago+st.falta)/st.v*100:0,neg=st.sobra<0;
+    h+='<section class="card"><div class="row"><div style="min-width:0"><div class="eyebrow">Dia '+st.d+' · contas até dia '+st.end+'</div><div class="mid">'+M(st.v)+'</div><div class="xs muted" style="overflow-wrap:anywhere">'+esc(st.n.join(' + '))+'</div></div>'+
+      (R.cur?(st.caiu?pill('ok','check','Caiu'):pill('neutral','cal',st.dias===1?'cai amanhã':'cai em '+st.dias+' dias')):(R.ym<curYM()?pill('ok','check','Recebido'):pill('neutral','cal','Previsto')))+'</div>'+
+      '<div class="bar" role="img" aria-label="'+Math.round(pct)+'% usado"><i class="fill '+barCls(pct)+'" style="width:'+clamp(pct,0,100)+'%"></i></div>'+
+      '<div class="row small"><span class="muted">Já pago</span><b class="num">'+M(st.pago)+'</b></div><div class="row small"><span class="muted">Falta pagar</span><b class="num">'+M(st.falta)+'</b></div>'+
+      '<div class="row"><span>'+(neg?'Falta cobrir':'Sobra deste recebimento')+'</span><b class="mid" style="font-size:18px;color:var(--'+(neg?'bad':'ok')+')">'+M(Math.abs(st.sobra))+'</b></div>'+
+      (st.its.length?'<div style="border-top:1px solid var(--line);padding-top:6px">'+st.its.map(rcbRow).join('')+'</div>':'<p class="xs muted">Nenhuma conta com data neste período.</p>')+'</section>';
+  });
+  if(R.sem.length)h+='<section class="card"><h2>Sem dia definido</h2><p class="xs muted">Não entram na conta de nenhum recebimento. Edite o gasto para escolher a data.</p>'+R.sem.map(rcbRow).join('')+'</section>';
+  return h;
+}
+function topbarBack(title){return '<div class="top"><div class="row" style="justify-content:flex-start;gap:2px;min-width:0"><button class="icon-btn" data-a="rcb-back" aria-label="Voltar para Gastos">'+ic('chl')+'</button><h1>'+esc(title)+'</h1></div><div class="tools"><button class="icon-btn" data-a="eye" aria-label="'+(prefs.hide?'Mostrar valores':'Ocultar valores')+'">'+ic(prefs.hide?'eyeoff':'eye')+'</button></div></div>'}
 function orcSheetHTML(){
   var c=ctx(ui.ym);
   return '<p class="small muted">Defina quanto pode gastar por categoria em '+esc(ymLabel(ui.ym))+'. O limite vale para todos os meses. A barra muda de cor a partir de 80% e em 100%.</p>'+
@@ -663,7 +669,7 @@ function saveTx(){
   if(!(x.cents>0)){var e=qs('#tx-err');e.textContent='Digite o valor no teclado para salvar.';e.hidden=false;return}
   var d=pDate(x.date)||new Date(),mes=d.getFullYear()+'-'+pad(d.getMonth()+1),dia=d.getDate();
   var desc=(x.note||x.desc||(q?parseQuick(q).text:'')||x.cat).slice(0,60)||x.cat;
-  var rec={id:x.id||uid(),tipo:x.tipo,desc:desc,valor:x.cents/100,cat:x.cat,mes:mes,dia:dia,rec:!!x.rec,meses:x.rec?(x.meses||0):0,exemplo:false},wasNew=!x.id,cat=x.cat;
+  var old0=x.id?findTx(x.id):null;var rec={pg:old0?old0.pg:{},dv:old0?old0.dv:'',id:x.id||uid(),tipo:x.tipo,desc:desc,valor:x.cents/100,cat:x.cat,mes:mes,dia:dia,rec:!!x.rec,meses:x.rec?(x.meses||0):0,exemplo:false},wasNew=!x.id,cat=x.cat;
   try{if(x.tipo==='despesa')localStorage.setItem('mapa-ultima-cat',cat)}catch(e){}
   mutate(wasNew?'Lançamento salvo':'Alterações salvas',function(){
     if(wasNew)state.tx.push(rec);else state.tx=state.tx.map(function(t){return t.id===rec.id?rec:t});
@@ -979,7 +985,7 @@ function afterRender(){
 }
 
 /* ====================== Eventos ====================== */
-function go(tab){ui.tab=tab;ui.sub=tab==='dividas'?ui.sub:'lista';ui.txLimit=25;closeSheet(true);window.scrollTo(0,0);renderAll(true);try{history.replaceState(null,'','#'+tab)}catch(e){}}
+function go(tab){ui.page=null;ui.tab=tab;ui.sub=tab==='dividas'?ui.sub:'lista';ui.txLimit=25;closeSheet(true);window.scrollTo(0,0);renderAll(true);try{history.replaceState(null,'','#'+tab)}catch(e){}}
 function findTx(id){return state.tx.filter(function(t){return t.id===id})[0]}
 function findDebt(id){return state.debts.filter(function(d){return d.id===id})[0]}
 function openRenda(){openSheet('Renda mensal','<p class="small muted">Usada quando você ainda não lançou receitas no mês. Se lançar uma receita, o app usa as receitas lançadas.</p><div class="field"><label for="in-renda">Renda mensal líquida</label><input type="text" inputmode="decimal" id="in-renda" value="'+toInput(cts(state.renda))+'" placeholder="R$ 0,00"></div><p class="err" id="rd-err" hidden></p><button class="btn primary block" data-a="renda-save">Salvar</button>')}
@@ -1001,7 +1007,10 @@ var A={
   mnext:function(){ui.ym=addMonths(ui.ym,1);ui.txLimit=25;renderAll(false)},
   'more-tx':function(){ui.txLimit+=25;renderAll(false)},
   'edit-tx':function(t){if(Date.now()-ui.noClick<350)return;var x=findTx(t.dataset.id);if(x)openTx(x)},
-  rcb:function(){openSheet('Recebimentos',rcbHTML())},
+  rcb:function(){ui.page='rcb';window.scrollTo(0,0);renderAll(true)},
+  'rcb-back':function(){ui.page=null;window.scrollTo(0,0);renderAll(true)},
+  'rcb-tog':function(t){var id=t.dataset.id,was=t.dataset.p==='1',ym=ui.ym;mutate(was?'Desmarcado':'Marcado como pago',function(){var x=findTx(id);if(x){x.pg=x.pg||{};x.pg[ym]=!was}})},
+  'rcb-pay':function(t){payInst(t.dataset.id)},
   'rcb-new':function(){openTx(null,'receita')},
   orc:function(){openSheet('Orçamento',orcSheetHTML())},
   cut:function(){openSheet('Onde cortar',cutSheetHTML())},
