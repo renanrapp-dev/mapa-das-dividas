@@ -559,7 +559,7 @@ function viewGastos(){
     });
     body='<section class="card">'+html+(list.length>shownL.length?'<button class="btn block" data-a="more-tx">Ver mais '+(list.length-shownL.length)+' lançamentos</button>':'')+'</section><p class="xs muted" style="text-align:center;margin-top:-6px">Deslize para a esquerda para apagar.</p>';
   }
-  return topbar('Gastos')+head+sum1+chips+body;
+  return topbar('Gastos')+head+sum1+chips+diasHTML()+body;
 }
 
 /* ====================== Recebimentos (quanto cai e o que cada um paga) ====================== */
@@ -577,7 +577,7 @@ function ciclos(ym){
     s.its=dated.filter(function(x){return x.d>=s.d&&x.d<=s.end}).sort(function(a,b){return a.d-b.d});
     s.pago=sum(s.its.filter(function(x){return x.paid}),function(x){return x.v});s.falta=sum(s.its.filter(function(x){return !x.paid}),function(x){return x.v});
     s.sobra=s.v-s.pago-s.falta});
-  return{ym:ym,cur:ym===cur,hoje:hoje,starts:starts,antes:antes,sem:sem,caiu:sum(starts.filter(function(s){return s.caiu}),function(s){return s.v}),vai:sum(starts.filter(function(s){return !s.caiu}),function(s){return s.v}),base:c.baseRenda}
+  return{ym:ym,cur:ym===cur,hoje:hoje,starts:starts,antes:antes,sem:sem,all:items,caiu:sum(starts.filter(function(s){return s.caiu}),function(s){return s.v}),vai:sum(starts.filter(function(s){return !s.caiu}),function(s){return s.v}),base:c.baseRenda}
 }
 function rcbRow(it){
   return '<div class="row" style="gap:6px;padding:2px 0"><button class="icon-btn" style="width:44px;height:44px;flex:none" data-a="'+(it.k==='debt'?'rcb-pay':'rcb-tog')+'" data-id="'+esc(it.id)+'" data-p="'+(it.paid?1:0)+'" aria-label="'+(it.paid?'Desmarcar pagamento de ':'Marcar como pago: ')+esc(it.n)+'" aria-pressed="'+it.paid+'"><span style="width:26px;height:26px;border-radius:50%;display:grid;place-items:center;border:2px solid '+(it.paid?'var(--ok)':'var(--line)')+';background:'+(it.paid?'var(--ok)':'transparent')+';color:#fff">'+(it.paid?ic('check','sm'):'')+'</span></button>'+
@@ -603,6 +603,18 @@ function viewRcb(){
   return h;
 }
 function topbarBack(title){return '<div class="top"><div class="row" style="justify-content:flex-start;gap:2px;min-width:0"><button class="icon-btn" data-a="rcb-back" aria-label="Voltar para Gastos">'+ic('chl')+'</button><h1>'+esc(title)+'</h1></div><div class="tools"><button class="icon-btn" data-a="eye" aria-label="'+(prefs.hide?'Mostrar valores':'Ocultar valores')+'">'+ic(prefs.hide?'eyeoff':'eye')+'</button></div></div>'}
+function diasHTML(){
+  var R=ciclos(ui.ym),by={};
+  R.all.filter(function(i){return i.d>0}).forEach(function(i){var o=by[i.d]=by[i.d]||{d:i.d,n:0,v:0,f:0};o.n++;o.v+=i.v;if(!i.paid)o.f+=i.v});
+  var arr=Object.keys(by).map(function(k){return by[k]}).sort(function(a,b){return a.d-b.d});
+  if(!arr.length)return '';
+  var multi=arr.filter(function(x){return x.n>=2}),main=(multi.length?multi:arr).slice(0,8),rest=arr.filter(function(x){return main.indexOf(x)<0});
+  var tot=sum(arr,function(x){return x.v});
+  function row(lbl,n,v,f){return '<div class="row small" style="padding:6px 0"><span style="min-width:0"><b style="font-weight:600">'+lbl+'</b><span class="muted"> · '+n+(n===1?' conta':' contas')+(f>0&&f<v?' · falta '+M(f):(f===0?' · tudo pago':''))+'</span></span><b class="num" style="white-space:nowrap">'+M(v)+'</b></div>'}
+  var h=main.map(function(x){return row('Dia '+x.d,x.n,x.v,x.f)}).join('');
+  if(rest.length)h+=row('Outros dias',sum(rest,function(x){return x.n}),sum(rest,function(x){return x.v}),sum(rest,function(x){return x.f}));
+  return '<details class="flat"><summary>'+ic('cal','md')+'<span style="flex:1">Contas por data</span><span class="num small muted">'+M(tot)+'</span></summary>'+h+'</details>';
+}
 function orcSheetHTML(){
   var c=ctx(ui.ym);
   return '<p class="small muted">Defina quanto pode gastar por categoria em '+esc(ymLabel(ui.ym))+'. O limite vale para todos os meses. A barra muda de cor a partir de 80% e em 100%.</p>'+
