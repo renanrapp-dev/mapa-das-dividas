@@ -177,6 +177,12 @@ details.flat[open]{padding-bottom:16px}details.flat>*+*:not(summary){margin-top:
 .keys button:active{background:var(--accent-soft)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom,0px));z-index:60;background:var(--fg);color:var(--bg);padding:6px 8px 6px 18px;border-radius:999px;font-size:14px;font-weight:600;max-width:calc(100% - 24px);display:flex;align-items:center;gap:10px;min-height:48px;animation:rise .2s ease}
 .toast button{background:none;border:0;color:inherit;font-weight:700;text-decoration:underline;min-height:44px;padding:0 12px;cursor:pointer}
+.selbar{position:fixed;left:12px;right:12px;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:19;max-width:496px;margin:0 auto;background:var(--accent);color:var(--accent-fg);border-radius:18px;box-shadow:0 8px 24px rgba(16,24,40,.28);padding:10px 12px 10px 18px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.selbar .t{min-width:0}.selbar .t small{display:block;font-size:12px;opacity:.85}.selbar .t b{font:700 22px/1.15 var(--fd);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.selbar button{background:rgba(255,255,255,.2);color:inherit;border:0;border-radius:12px;min-height:44px;padding:0 16px;font-weight:600;cursor:pointer;flex:none}
+.pick{width:26px;height:26px;border-radius:8px;border:2px solid var(--line);display:grid;place-items:center;flex:none;color:var(--accent-fg)}
+.pick.on{background:var(--accent);border-color:var(--accent)}
+.card.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),var(--shadow)}
 .view-in{animation:fade .2s ease}
 @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @keyframes rise{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translateX(-50%)}}
@@ -437,7 +443,7 @@ function cadastroInfo(d,now){
 function custoMensal(){var c=ctx(curYM());return c.desp+c.parc}
 
 /* ====================== UI base ====================== */
-var ui={tab:'inicio',sub:'lista',ym:curYM(),anim:false,txLimit:25,atAll:false,diAll:false,idAll:false,inv:null,pulse:false,tx:null,imp:null,noClick:0,undo:null,toastT:null};
+var ui={rcbSel:{},tab:'inicio',sub:'lista',ym:curYM(),anim:false,txLimit:25,atAll:false,diAll:false,idAll:false,inv:null,pulse:false,tx:null,imp:null,noClick:0,undo:null,toastT:null};
 var shown={};
 function toast(msg,undo){
   var t=qs('#toast');ui.undo=undo||null;
@@ -588,11 +594,12 @@ function viewRcb(){
   var head=topbarBack('Recebimentos')+'<div class="month-nav"><button class="icon-btn" data-a="mprev" aria-label="Mês anterior">'+ic('chl')+'</button><b>'+esc(ymLabel(ui.ym))+'</b><button class="icon-btn" data-a="mnext" aria-label="Próximo mês">'+ic('chr')+'</button></div>';
   if(!R.starts.length)return head+'<section class="card"><h2>Nenhum recebimento neste mês</h2><p class="small muted">Lance suas receitas com a data em que caem (ex.: dia 6 e dia 20), marcando <b>Repete todo mês</b>. Aí o app mostra o que já caiu, o que ainda vai cair e quais contas cada recebimento paga.</p><button class="btn primary block" data-a="rcb-new">Lançar receita</button></section>';
   var h=head+'<div class="stats l card"><div><dt>Já caiu</dt><dd class="num" style="color:var(--ok)">'+M(R.caiu)+'</dd></div><div><dt>Ainda vai cair</dt><dd class="num">'+M(R.vai)+'</dd></div></div>'+
-    '<p class="xs muted" style="margin:-4px 2px 14px">Toque no círculo para marcar uma conta como paga. Cada recebimento paga as contas até o próximo.</p>';
+    '<p class="xs muted" style="margin:-4px 2px 14px">Toque no recebimento para somar vários. Toque no círculo para marcar uma conta como paga.</p>';
   if(R.antes.length)h+='<section class="card"><h2>Antes do 1º recebimento</h2><p class="xs muted">Contas dos dias 1 a '+(R.starts[0].d-1)+', pagas com o recebimento do mês anterior.</p>'+R.antes.map(rcbRow).join('')+'</section>';
   R.starts.forEach(function(st){
     var pct=st.v>0?(st.pago+st.falta)/st.v*100:0,neg=st.sobra<0;
-    h+='<section class="card"><div class="row"><div style="min-width:0"><div class="eyebrow">Dia '+st.d+' · contas até dia '+st.end+'</div><div class="mid">'+M(st.v)+'</div><div class="xs muted" style="overflow-wrap:anywhere">'+esc(st.n.join(' + '))+'</div></div>'+
+    var on=!!ui.rcbSel[ui.ym+'-'+st.d];
+    h+='<section class="card'+(on?' sel':'')+'"><div class="row" role="button" tabindex="0" data-a="rcb-sel" data-d="'+st.d+'" aria-pressed="'+on+'" aria-label="Somar o recebimento do dia '+st.d+'" style="cursor:pointer;gap:12px"><span class="pick'+(on?' on':'')+'">'+(on?ic('check','sm'):'')+'</span><div style="min-width:0;flex:1"><div class="eyebrow">Dia '+st.d+' · contas até dia '+st.end+'</div><div class="mid">'+M(st.v)+'</div><div class="xs muted" style="overflow-wrap:anywhere">'+esc(st.n.join(' + '))+'</div></div>'+
       (R.cur?(st.caiu?pill('ok','check','Caiu'):pill('neutral','cal',st.dias===1?'cai amanhã':'cai em '+st.dias+' dias')):(R.ym<curYM()?pill('ok','check','Recebido'):pill('neutral','cal','Previsto')))+'</div>'+
       '<div class="bar" role="img" aria-label="'+Math.round(pct)+'% usado"><i class="fill '+barCls(pct)+'" style="width:'+clamp(pct,0,100)+'%"></i></div>'+
       '<div class="row small"><span class="muted">Já pago</span><b class="num">'+M(st.pago)+'</b></div><div class="row small"><span class="muted">Falta pagar</span><b class="num">'+M(st.falta)+'</b></div>'+
@@ -600,6 +607,9 @@ function viewRcb(){
       (st.its.length?'<div style="border-top:1px solid var(--line);padding-top:6px">'+st.its.map(rcbRow).join('')+'</div>':'<p class="xs muted">Nenhuma conta com data neste período.</p>')+'</section>';
   });
   if(R.sem.length)h+='<section class="card"><h2>Sem dia definido</h2><p class="xs muted">Não entram na conta de nenhum recebimento. Edite o gasto para escolher a data.</p>'+R.sem.map(rcbRow).join('')+'</section>';
+  var pick=R.starts.filter(function(x){return ui.rcbSel[ui.ym+'-'+x.d]});
+  if(pick.length){var tv=sum(pick,function(x){return x.v}),cv=sum(pick.filter(function(x){return x.caiu}),function(x){return x.v}),fv=tv-cv;
+    h+='<div style="height:84px"></div><div class="selbar" role="status"><div class="t"><small>'+pick.length+(pick.length===1?' recebimento':' recebimentos')+' somados'+(R.cur&&cv>0&&fv>0?' · já caiu '+M(cv)+', falta '+M(fv):'')+'</small><b>'+M(tv)+'</b></div><button data-a="rcb-clr">Limpar</button></div>'}
   return h;
 }
 function topbarBack(title){return '<div class="top"><div class="row" style="justify-content:flex-start;gap:2px;min-width:0"><button class="icon-btn" data-a="rcb-back" aria-label="Voltar para Gastos">'+ic('chl')+'</button><h1>'+esc(title)+'</h1></div><div class="tools"><button class="icon-btn" data-a="eye" aria-label="'+(prefs.hide?'Mostrar valores':'Ocultar valores')+'">'+ic(prefs.hide?'eyeoff':'eye')+'</button></div></div>'}
@@ -1020,7 +1030,9 @@ var A={
   'more-tx':function(){ui.txLimit+=25;renderAll(false)},
   'edit-tx':function(t){if(Date.now()-ui.noClick<350)return;var x=findTx(t.dataset.id);if(x)openTx(x)},
   rcb:function(){ui.page='rcb';window.scrollTo(0,0);renderAll(true)},
-  'rcb-back':function(){ui.page=null;window.scrollTo(0,0);renderAll(true)},
+  'rcb-sel':function(t){var k=ui.ym+'-'+t.dataset.d;if(ui.rcbSel[k])delete ui.rcbSel[k];else ui.rcbSel[k]=true;haptic();renderAll(false)},
+  'rcb-clr':function(){ui.rcbSel={};renderAll(false)},
+  'rcb-back':function(){ui.rcbSel={};ui.page=null;window.scrollTo(0,0);renderAll(true)},
   'rcb-tog':function(t){var id=t.dataset.id,was=t.dataset.p==='1',ym=ui.ym;mutate(was?'Desmarcado':'Marcado como pago',function(){var x=findTx(id);if(x){x.pg=x.pg||{};x.pg[ym]=!was}})},
   'rcb-pay':function(t){payInst(t.dataset.id)},
   'rcb-new':function(){openTx(null,'receita')},
