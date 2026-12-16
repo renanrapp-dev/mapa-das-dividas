@@ -571,7 +571,7 @@ function viewGastos(){
 /* ====================== Recebimentos (quanto cai e o que cada um paga) ====================== */
 function ciclos(ym){
   var p=ym.split('-'),dim=daysInMonth(+p[0],+p[1]-1),cur=curYM(),now=new Date(),hoje=ym<cur?99:(ym>cur?0:now.getDate()),c=ctx(ym);
-  var by={};c.rec.forEach(function(t){var d=Math.max(1,effDay(t,ym));by[d]=by[d]||{d:d,v:0,n:[]};by[d].v+=cts(t.valor);by[d].n.push(t.desc)});
+  var by={};c.rec.forEach(function(t){var d=Math.max(1,effDay(t,ym));by[d]=by[d]||{d:d,v:0,n:[],r:[]};by[d].v+=cts(t.valor);by[d].n.push(t.desc);by[d].r.push({id:t.id,n:t.desc,v:cts(t.valor)})});
   var starts=Object.keys(by).map(Number).sort(function(a,b){return a-b}).map(function(d){return by[d]});
   var paidD={};c.des.forEach(function(t){if(t.dv&&t.mes===ym)paidD[t.dv]=1});
   var items=c.des.map(function(t){var d=effDay(t,ym),auto=d>0&&d<=hoje,pg=t.pg&&t.pg[ym];return{k:'tx',id:t.id,n:t.desc,v:cts(t.valor),d:d,paid:(pg===true||pg===false)?pg:auto}});
@@ -594,22 +594,22 @@ function viewRcb(){
   var head=topbarBack('Recebimentos')+'<div class="month-nav"><button class="icon-btn" data-a="mprev" aria-label="Mês anterior">'+ic('chl')+'</button><b>'+esc(ymLabel(ui.ym))+'</b><button class="icon-btn" data-a="mnext" aria-label="Próximo mês">'+ic('chr')+'</button></div>';
   if(!R.starts.length)return head+'<section class="card"><h2>Nenhum recebimento neste mês</h2><p class="small muted">Lance suas receitas com a data em que caem (ex.: dia 6 e dia 20), marcando <b>Repete todo mês</b>. Aí o app mostra o que já caiu, o que ainda vai cair e quais contas cada recebimento paga.</p><button class="btn primary block" data-a="rcb-new">Lançar receita</button></section>';
   var h=head+'<div class="stats l card"><div><dt>Já caiu</dt><dd class="num" style="color:var(--ok)">'+M(R.caiu)+'</dd></div><div><dt>Ainda vai cair</dt><dd class="num">'+M(R.vai)+'</dd></div></div>'+
-    '<p class="xs muted" style="margin:-4px 2px 14px">Toque no recebimento para somar vários. Toque no círculo para marcar uma conta como paga.</p>';
+    '<p class="xs muted" style="margin:-4px 2px 14px">Em cada recebimento, toque nos que quer somar. Toque no círculo para marcar uma conta como paga.</p>';
   if(R.antes.length)h+='<section class="card"><h2>Antes do 1º recebimento</h2><p class="xs muted">Contas dos dias 1 a '+(R.starts[0].d-1)+', pagas com o recebimento do mês anterior.</p>'+R.antes.map(rcbRow).join('')+'</section>';
   R.starts.forEach(function(st){
     var pct=st.v>0?(st.pago+st.falta)/st.v*100:0,neg=st.sobra<0;
-    var on=!!ui.rcbSel[ui.ym+'-'+st.d];
-    h+='<section class="card'+(on?' sel':'')+'"><div class="row" role="button" tabindex="0" data-a="rcb-sel" data-d="'+st.d+'" aria-pressed="'+on+'" aria-label="Somar o recebimento do dia '+st.d+'" style="cursor:pointer;gap:12px"><span class="pick'+(on?' on':'')+'">'+(on?ic('check','sm'):'')+'</span><div style="min-width:0;flex:1"><div class="eyebrow">Dia '+st.d+' · contas até dia '+st.end+'</div><div class="mid">'+M(st.v)+'</div><div class="xs muted" style="overflow-wrap:anywhere">'+esc(st.n.join(' + '))+'</div></div>'+
+    h+='<section class="card"><div class="row" style="gap:12px"><div style="min-width:0;flex:1"><div class="eyebrow">Dia '+st.d+' · contas até dia '+st.end+'</div><div class="mid">'+M(st.v)+'</div></div>'+
       (R.cur?(st.caiu?pill('ok','check','Caiu'):pill('neutral','cal',st.dias===1?'cai amanhã':'cai em '+st.dias+' dias')):(R.ym<curYM()?pill('ok','check','Recebido'):pill('neutral','cal','Previsto')))+'</div>'+
       '<div class="bar" role="img" aria-label="'+Math.round(pct)+'% usado"><i class="fill '+barCls(pct)+'" style="width:'+clamp(pct,0,100)+'%"></i></div>'+
+      '<div><div class="xs muted" style="margin-bottom:2px">Toque para somar</div>'+st.r.map(function(r){var on=!!ui.rcbSel[ui.ym+'|'+r.id];return '<div class="row" role="button" tabindex="0" data-a="rcb-sel" data-id="'+esc(r.id)+'" aria-pressed="'+on+'" style="min-height:48px;gap:12px;cursor:pointer;border-radius:12px;padding:0 8px;margin:0 -8px;'+(on?'background:var(--accent-soft)':'')+'"><span class="pick'+(on?' on':'')+'">'+(on?ic('check','sm'):'')+'</span><span style="flex:1;min-width:0;overflow-wrap:anywhere;font-weight:500">'+esc(r.n)+'</span><b class="num" style="white-space:nowrap">'+M(r.v)+'</b></div>'}).join('')+'</div>'+
       '<div class="row small"><span class="muted">Já pago</span><b class="num">'+M(st.pago)+'</b></div><div class="row small"><span class="muted">Falta pagar</span><b class="num">'+M(st.falta)+'</b></div>'+
       '<div class="row"><span>'+(neg?'Falta cobrir':'Sobra deste recebimento')+'</span><b class="mid" style="font-size:18px;color:var(--'+(neg?'bad':'ok')+')">'+M(Math.abs(st.sobra))+'</b></div>'+
       (st.its.length?'<div style="border-top:1px solid var(--line);padding-top:6px">'+st.its.map(rcbRow).join('')+'</div>':'<p class="xs muted">Nenhuma conta com data neste período.</p>')+'</section>';
   });
   if(R.sem.length)h+='<section class="card"><h2>Sem dia definido</h2><p class="xs muted">Não entram na conta de nenhum recebimento. Edite o gasto para escolher a data.</p>'+R.sem.map(rcbRow).join('')+'</section>';
-  var pick=R.starts.filter(function(x){return ui.rcbSel[ui.ym+'-'+x.d]});
-  if(pick.length){var tv=sum(pick,function(x){return x.v}),cv=sum(pick.filter(function(x){return x.caiu}),function(x){return x.v}),fv=tv-cv;
-    h+='<div style="height:84px"></div><div class="selbar" role="status"><div class="t"><small>'+pick.length+(pick.length===1?' recebimento':' recebimentos')+' somados'+(R.cur&&cv>0&&fv>0?' · já caiu '+M(cv)+', falta '+M(fv):'')+'</small><b>'+M(tv)+'</b></div><button data-a="rcb-clr">Limpar</button></div>'}
+  var all=[];R.starts.forEach(function(st){st.r.forEach(function(r){if(ui.rcbSel[ui.ym+'|'+r.id])all.push({v:r.v,caiu:st.caiu})})});
+  if(all.length){var tv=sum(all,function(x){return x.v}),cv=sum(all.filter(function(x){return x.caiu}),function(x){return x.v}),fv=tv-cv;
+    h+='<div style="height:84px"></div><div class="selbar" role="status"><div class="t"><small>'+all.length+(all.length===1?' recebimento somado':' recebimentos somados')+(R.cur&&cv>0&&fv>0?' · já caiu '+M(cv)+', falta '+M(fv):'')+'</small><b>'+M(tv)+'</b></div><button data-a="rcb-clr">Limpar</button></div>'}
   return h;
 }
 function topbarBack(title){return '<div class="top"><div class="row" style="justify-content:flex-start;gap:2px;min-width:0"><button class="icon-btn" data-a="rcb-back" aria-label="Voltar para Gastos">'+ic('chl')+'</button><h1>'+esc(title)+'</h1></div><div class="tools"><button class="icon-btn" data-a="eye" aria-label="'+(prefs.hide?'Mostrar valores':'Ocultar valores')+'">'+ic(prefs.hide?'eyeoff':'eye')+'</button></div></div>'}
@@ -1030,7 +1030,7 @@ var A={
   'more-tx':function(){ui.txLimit+=25;renderAll(false)},
   'edit-tx':function(t){if(Date.now()-ui.noClick<350)return;var x=findTx(t.dataset.id);if(x)openTx(x)},
   rcb:function(){ui.page='rcb';window.scrollTo(0,0);renderAll(true)},
-  'rcb-sel':function(t){var k=ui.ym+'-'+t.dataset.d;if(ui.rcbSel[k])delete ui.rcbSel[k];else ui.rcbSel[k]=true;haptic();renderAll(false)},
+  'rcb-sel':function(t){var k=ui.ym+'|'+t.dataset.id;if(ui.rcbSel[k])delete ui.rcbSel[k];else ui.rcbSel[k]=true;haptic();renderAll(false)},
   'rcb-clr':function(){ui.rcbSel={};renderAll(false)},
   'rcb-back':function(){ui.rcbSel={};ui.page=null;window.scrollTo(0,0);renderAll(true)},
   'rcb-tog':function(t){var id=t.dataset.id,was=t.dataset.p==='1',ym=ui.ym;mutate(was?'Desmarcado':'Marcado como pago',function(){var x=findTx(id);if(x){x.pg=x.pg||{};x.pg[ym]=!was}})},
