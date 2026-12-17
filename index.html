@@ -971,7 +971,7 @@ function hasExemplos(){return state.rendaExemplo||state.extraExemplo||state.exem
 function settingsHTML(){
   return '<div><div class="eyebrow" style="margin-bottom:6px">Aparência</div><div class="seg" style="margin:0" role="group" aria-label="Tema">'+[['auto','Automático'],['claro','Claro'],['escuro','Escuro']].map(function(t){return '<button data-a="tema" data-v="'+t[0]+'" aria-pressed="'+(prefs.tema===t[0])+'">'+t[1]+'</button>'}).join('')+'</div></div>'+
    '<button class="btn block" data-a="renda" style="justify-content:space-between"><span>Renda mensal base</span><b class="num">'+M(cts(state.renda))+'</b></button>'+
-   '<div><div class="eyebrow" style="margin-bottom:6px">Backup</div><div class="btn-row"><button class="btn soft" data-a="exp-json">'+ic('down','md')+'Exportar</button><button class="btn soft" data-a="imp-json">'+ic('up','md')+'Importar</button></div><button class="btn block" style="margin-top:8px" data-a="exp-csv">'+ic('down','md')+'Exportar gastos (CSV)</button></div>'+
+   '<div><div class="eyebrow" style="margin-bottom:6px">Backup</div><div class="btn-row"><button class="btn soft" data-a="exp-json">'+ic('down','md')+'Exportar</button><button class="btn soft" data-a="imp-json">'+ic('up','md')+'Importar</button></div><button class="btn block" style="margin-top:8px" data-a="rest-ant">'+ic('up','md')+'Recuperar dados anteriores à importação</button><button class="btn block" style="margin-top:8px" data-a="exp-csv">'+ic('down','md')+'Exportar gastos (CSV)</button></div>'+
    '<p class="xs muted">Seus dados ficam só neste aparelho, no navegador. Se limpar os dados do navegador ou trocar de celular, eles não vêm junto: exporte um backup de vez em quando.</p>'+
    (hasExemplos()?'<button class="btn block" data-a="rm-ex">Remover dados de exemplo</button>':'')+
    '<button class="btn danger block" data-a="wipe">Apagar todos os dados</button>';
@@ -1065,6 +1065,15 @@ var A={
   'res-meses':function(t){state.reservaMeses=+t.dataset.v;save();renderAll(false)},
   'exp-json':function(){if(download('backup-mapa-das-dividas.json',JSON.stringify(state,null,2),'application/json'))toast('Backup gerado')},
   'imp-json':function(){qs('#f-json').click()},
+  'rest-ant':function(){
+    var raw=null;try{raw=localStorage.getItem(KEY+'-antes-importar')}catch(e){}
+    if(!raw){toast('Não encontrei uma cópia anterior neste aparelho.');return}
+    try{var prev=sanitize(JSON.parse(raw));var cur=JSON.stringify(state);
+      var ids={};prev.debts.forEach(function(d){ids[d.id]=1});
+      state.debts.forEach(function(d){if(!ids[d.id])prev.debts.push(d)});
+      state=prev;save();closeSheet(true);renderAll(false);
+      toast('Dados anteriores recuperados',function(){state=sanitize(JSON.parse(cur));save();renderAll(false)})}
+    catch(e){toast('Não consegui ler a cópia anterior. Nada foi alterado.')}},
   'exp-csv':function(){expCsv()},
   'rm-ex':function(){mutate('Exemplos removidos',function(){state.debts=state.debts.filter(function(d){return !d.exemplo});state.tx=state.tx.filter(function(t){return !t.exemplo});state.metas=state.metas.filter(function(m){return !m.exemplo});state.ativos=state.ativos.filter(function(a){return !a.exemplo});
     if(state.orcExemplo){state.orcamento={};state.orcExemplo=false}if(state.rendaExemplo){state.renda=0;state.rendaExemplo=false}if(state.extraExemplo){state.extra=0;state.extraExemplo=false}if(state.exemploInv){state.reserva=0;state.aporte=0;state.exemploInv=false}})},
