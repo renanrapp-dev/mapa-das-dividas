@@ -570,11 +570,16 @@ function viewDividas(){
 }
 function cardAtraso(d,now){
   var pg=payoffC(d),eco=econC(d),pct=cts(d.saldo)>0?eco/cts(d.saldo)*100:0,age=mesesDesde(d.desde,now),v=pDate(d.venc),dl=v?dayDiff(v,today0(now)):null;
-  return '<div class="debt" role="button" tabindex="0" data-a="debt-open" data-id="'+esc(d.id)+'"><div class="dh"><div class="dn"><b>'+esc(d.nome)+'</b><span>'+(d.neg?pill('bad','alert','Negativada'):pill('neutral','','Em atraso'))+'</span></div><div class="da">'+M(pg)+'<small>'+(eco>0?'para quitar':'valor cobrado')+'</small></div></div>'+
-    '<div class="meta"><span class="num">'+(d.orig>0?'Original '+M(cts(d.orig))+' · ':'')+'Cobrado '+M(cts(d.saldo))+'</span></div>'+
-    '<div class="meta">'+(eco>0?pill('ok','check','economia '+M(eco)+' ('+pf.format(pct)+'%)'):pill('neutral','info','sem oferta cadastrada'))+'</div>'+
-    '<div class="meta">'+(age!==null?'<span>'+ageText(age)+' em atraso</span>':'<span>Informe o mês do atraso</span>')+(d.acordo?pill('accent','cal','acordo '+d.acordo.pagas+'/'+d.acordo.n+' pagas'):(v?pill(dl<0?'bad':(dl<=7?'warn':'neutral'),'cal',(dl<0?'oferta venceu em ':'oferta até ')+fmtD(v)):''))+'</div>'+
-    (!d.acordo&&d.jurosAtraso>0?'<div class="meta"><span>Sem acordo, cresce cerca de <b class="num">'+M(Math.round(cts(d.saldo)*d.jurosAtraso/100))+'</b> por mês ('+pf.format(d.jurosAtraso)+'% ao mês).</span></div>':'')+'</div>';
+  var ini=d.nome.trim().split(/\s+/).slice(0,2).map(function(w){return w[0]}).join('').toUpperCase();
+  return '<div class="pdebt" role="button" tabindex="0" data-a="debt-open" data-id="'+esc(d.id)+'">'+
+    '<div class="pd-top"><span class="pd-ini bad" aria-hidden="true">'+esc(ini)+'</span>'+
+    '<div class="pd-main"><b>'+esc(d.nome)+'</b><span class="xs muted">'+(d.neg?'Negativada':'Em atraso')+(age!==null?' · '+ageText(age):'')+'</span></div>'+
+    '<div class="pd-val"><b class="num">'+M(pg)+'</b><small>'+(eco>0?'para quitar':'valor cobrado')+'</small></div></div>'+
+    (eco>0?'<div class="bar" role="img" aria-label="Economia de '+pf.format(pct)+'%"><i class="fill ok" style="width:'+clamp(pct,4,100)+'%"></i></div>':'')+
+    '<div class="pd-foot"><span class="num">'+(d.orig>0?'Original '+M(cts(d.orig))+' · ':'')+'Cobrado <b>'+M(cts(d.saldo))+'</b></span>'+
+    (eco>0?pill('ok','check','economia '+M(eco)+' ('+pf.format(pct)+'%)'):pill('neutral','info','sem oferta'))+'</div>'+
+    (d.acordo||v?'<div class="meta">'+(d.acordo?pill('accent','cal','acordo '+d.acordo.pagas+'/'+d.acordo.n+' pagas'):pill(dl<0?'bad':(dl<=7?'warn':'neutral'),'cal',(dl<0?'oferta venceu em ':'oferta até ')+fmtD(v)))+'</div>':'')+
+    (!d.acordo&&d.jurosAtraso>0?'<p class="xs muted">Sem acordo, cresce cerca de <b class="num">'+M(Math.round(cts(d.saldo)*d.jurosAtraso/100))+'</b> por mês.</p>':'')+'</div>';
 }
 function cardDia(d,now){
   var nd=nextDueD(d,now);
