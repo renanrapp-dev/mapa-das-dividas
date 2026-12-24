@@ -524,17 +524,45 @@ function cardAtraso(d,now){
 }
 function cardDia(d,now){
   var nd=nextDueD(d,now);
-  return '<div class="debt" role="button" tabindex="0" data-a="debt-open" data-id="'+esc(d.id)+'"><div class="dh"><div class="dn"><b>'+esc(d.nome)+'</b><span>'+pill(d.juros>=8?'bad':(d.juros>=3?'warn':'ok'),'',pf.format(d.juros)+'% ao mês')+'</span></div><div class="da">'+M(cts(d.parcela))+'<small>parcela</small></div></div>'+
-    '<div class="meta"><span class="num">Saldo '+M(cts(d.saldo))+'</span>'+(d.restantes!==null?'<span>'+d.restantes+(d.restantes===1?' parcela restante':' parcelas restantes')+'</span>':'')+'</div>'+
-    '<div class="meta">'+pill(nd.overdue?'bad':'neutral',nd.overdue?'alert':'cal',(nd.overdue?'venceu em ':'vence em ')+fmtD(nd.date))+(cts(d.parcela)<=Math.round(cts(d.saldo)*d.juros/100)&&d.saldo>0?pill('warn','alert','parcela não cobre os juros'):'')+'</div>'+
-    (d.restantes===0&&d.saldo>0?'<div class="meta"><span>As parcelas cadastradas acabaram, mas ainda resta saldo. Confira com o banco e atualize o cadastro.</span></div>':'')+'</div>';
+  var ini=d.nome.trim().split(/\s+/).slice(0,2).map(function(w){return w[0]}).join('').toUpperCase();
+  var when=nd.overdue?'venceu há '+(-nd.days)+(nd.days===-1?' dia':' dias'):(nd.days===0?'vence hoje':(nd.days===1?'vence amanhã':'vence em '+nd.days+' dias'));
+  var est=d.restantes!==null?d.restantes:(cts(d.parcela)>0?Math.ceil(cts(d.saldo)/cts(d.parcela)):null);
+  var pct=est!==null&&est>0?clamp(100-est*8,6,94):0;
+  var warnJ=cts(d.parcela)<=Math.round(cts(d.saldo)*d.juros/100)&&d.saldo>0;
+  return '<div class="pdebt" role="button" tabindex="0" data-a="debt-open" data-id="'+esc(d.id)+'">'+
+    '<div class="pd-top"><span class="pd-ini" aria-hidden="true">'+esc(ini)+'</span>'+
+    '<div class="pd-main"><b>'+esc(d.nome)+'</b><span class="xs muted">'+esc(d.tipo||'Parcela mensal')+' · '+pf.format(d.juros)+'% ao mês</span></div>'+
+    '<div class="pd-val"><b class="num">'+M(cts(d.parcela))+'</b><small>por mês</small></div></div>'+
+    '<div class="bar" role="img" aria-label="Progresso estimado da quitação"><i class="fill '+(warnJ?'bad':'ok')+'" style="width:'+pct+'%"></i></div>'+
+    '<div class="pd-foot"><span class="num">Saldo <b>'+M(cts(d.saldo))+'</b>'+(est!==null?' · faltam ~'+est+(est===1?' parcela':' parcelas'):'')+'</span>'+
+    pill(nd.overdue?'bad':(nd.days<=3?'warn':'neutral'),'cal',when+' · '+fmtD(nd.date))+'</div>'+
+    (warnJ?'<div class="meta">'+pill('warn','alert','parcela não cobre os juros')+'</div>':'')+
+    (d.restantes===0&&d.saldo>0?'<p class="xs muted">As parcelas cadastradas acabaram, mas ainda resta saldo. Confira com o banco e atualize o cadastro.</p>':'')+'</div>';
 }
 function listaHTML(){
   var now=new Date(),at=atrasoDebts().sort(function(a,b){var x=mesesDesde(a.desde,now),y=mesesDesde(b.desde,now);return((y===null?-1:y)-(x===null?-1:x))||(b.saldo-a.saldo)}),di=diaDebts().sort(function(a,b){return(b.juros-a.juros)||(b.saldo-a.saldo)});
   if(!state.debts.length)return '<section class="card">'+empty('Nenhuma dívida cadastrada','Se estiver com o nome sujo ou parcelando algo, cadastre aqui para ver o plano de quitação.','Adicionar dívida','debt-add')+'</section>';
   var html='';
   if(at.length){var shA=ui.atAll?at:at.slice(0,5);html+='<section class="card"><h2>Em atraso</h2><p class="xs muted">Mais antigas primeiro. Toque para ver detalhes.</p><div>'+shA.map(function(d){return cardAtraso(d,now)}).join('')+'</div>'+(at.length>5&&!ui.atAll?'<button class="btn block" data-a="all" data-v="atAll">Ver tudo ('+at.length+')</button>':'')+'</section>'}
-  if(di.length){var shD=ui.diAll?di:di.slice(0,5);html+='<section class="card"><h2>Parceladas</h2><p class="xs muted">Dívidas em dia, juro mais alto primeiro.</p><div>'+shD.map(function(d){return cardDia(d,now)}).join('')+'</div>'+(di.length>5&&!ui.diAll?'<button class="btn block" data-a="all" data-v="diAll">Ver tudo ('+di.length+')</button>':'')+'</section>'}
+  if(di.length){
+    var ord=ui.diSort||'venc';
+    var diOrd=di.slice().sort(function(a,b){
+      if(ord==='juros')return (b.juros-a.juros)||(b.saldo-a.saldo);
+      if(ord==='saldo')return b.saldo-a.saldo;
+      return nextDueD(a,now).days-nextDueD(b,now).days});
+    var shD=ui.diAll?diOrd:diOrd.slice(0,5);
+    var totParc=sum(di,function(d){return cts(d.parcela)}),totSaldo=sum(di,function(d){return cts(d.saldo)});
+    var prox=di.slice().sort(function(a,b){return nextDueD(a,now).days-nextDueD(b,now).days})[0],pnd=nextDueD(prox,now);
+    html+='<section class="card"><div class="row"><h2>Parceladas</h2><span class="pill neutral">'+di.length+(di.length===1?' dívida':' dívidas')+'</span></div>'+
+     '<div class="tiles3" style="margin:12px 0 4px">'+
+     '<div class="tile"><small>Parcelas por mês</small><b class="num">'+M(totParc)+'</b></div>'+
+     '<div class="tile"><small>Saldo total</small><b class="num">'+M(totSaldo)+'</b></div>'+
+     '<button class="tile" data-a="debt-open" data-id="'+esc(prox.id)+'"><small>Próxima a vencer</small><b>'+fmtD(pnd.date)+'</b></button></div>'+
+     '<div class="seg" style="margin:10px 0 4px" role="group" aria-label="Ordenar parceladas">'+
+     [['venc','Vencimento'],['juros','Maior juro'],['saldo','Maior saldo']].map(function(o){
+       return '<button data-a="di-sort" data-v="'+o[0]+'" aria-pressed="'+(ord===o[0])+'">'+o[1]+'</button>'}).join('')+'</div>'+
+     '<div>'+shD.map(function(d){return cardDia(d,now)}).join('')+'</div>'+
+     (di.length>5&&!ui.diAll?'<button class="btn block" data-a="all" data-v="diAll">Ver tudo ('+di.length+')</button>':'')+'</section>'}
   if(at.length)html+=idadeHTML(at,now);
   html+=quitadasHTML();
   html+='<details class="flat"><summary>'+ic('shield','md')+'Como negociar com segurança</summary><ul class="small" style="padding-left:20px;margin:0;display:flex;flex-direction:column;gap:8px"><li>Use só canais oficiais: app ou site do Serasa Limpa Nome ou do próprio credor. Desconfie de link recebido por mensagem.</li><li>Confira o valor, a data do acordo e se o pagamento quita a dívida toda.</li><li>Pague só pelo boleto ou Pix gerado no canal oficial e guarde o comprovante.</li><li>O credor tem até 5 dias úteis para dar baixa na negativação. Acompanhe seu CPF.</li></ul></details>';
@@ -1100,6 +1128,7 @@ var A={
   'debt-paid':function(t){payOff(t.dataset.id)},
   'pay-inst':function(t){payInst(t.dataset.id)},
   sub:function(t){ui.sub=t.dataset.v;renderAll(false)},
+  'di-sort':function(t){ui.diSort=t.dataset.v;renderAll(false)},
   all:function(t){ui[t.dataset.v]=true;if(t.dataset.v==='planAll'){qs('#plan-out').innerHTML=planOutHTML()}else renderAll(false)},
   'usa-sobra':function(){var c=ctx(curYM());state.verba=Math.max(0,c.sobra)/100;save();renderAll(false)},
   'inv-step':function(t){var n=+t.dataset.v;ui.inv=(ui.inv===n)?-1:n;if(ui.inv===-1)ui.inv=null,ui.invClosed=true;renderAll(false)},
