@@ -180,6 +180,59 @@ function topbar(title,extra){
   return '<div class="top"><h1>'+esc(title)+'</h1><div class="tools">'+(extra||'')+'<button class="icon-btn" data-a="eye" aria-label="'+(prefs.hide?'Mostrar valores':'Ocultar valores')+'">'+ic(prefs.hide?'eyeoff':'eye')+'</button></div></div>';
 }
 
+/* ====================== Integração com o Diárias ====================== */
+function diariasGroups(){
+  try{
+    var raw=localStorage.getItem('diarias.v1');if(!raw)return null;
+    var d=JSON.parse(raw);if(!d||!Array.isArray(d.entries))return null;
+    var cos={};(d.companies||[]).forEach(function(c){cos[c.id]=c});
+    var groups={};
+    d.entries.forEach(function(e){
+      if(!e.payDate)return;
+      var k=e.companyId+'|'+e.payDate;
+      var tot=(e.base||0)+(e.avulso||0)+(e.lines||[]).reduce(function(sum,l){
+        var v=(l.value||0)*(l.kind==='unit'?(l.qty||0):1);
+        return sum+(l.kind==='discount'?-v:v)},0);
+      if(!groups[k])groups[k]={key:k,companyId:e.companyId,name:cos[e.companyId]?cos[e.companyId].name:'Empresa',color:cos[e.companyId]?cos[e.companyId].color:'#888',payDate:e.payDate,total:0,days:0};
+      groups[k].total+=tot;groups[k].days++;
+    });
+    var hoje=iso(new Date());
+    return Object.keys(groups).map(function(k){var g=groups[k];
+      g.confirmed=!!(d.confirmed&&d.confirmed[k]===g.total);
+      g.imported=state.tx.filter(function(t){return t.dv==='diarias:'+k})[0]||null;
+      g.changed=!!(g.imported&&cts(g.imported.valor)!==g.total);
+      return g}).filter(function(g){return g.total>0&&(!g.confirmed||g.imported)})
+      .sort(function(a,b){return a.payDate<b.payDate?-1:1})
+      .filter(function(g){return g.payDate>=addMonths(curYM(),-1)+'-01'});
+  }catch(e){return null}
+}
+function diariasHTML(){
+  var gs=diariasGroups();if(!gs||!gs.length)return '';
+  var pend=gs.filter(function(g){return !g.imported||g.changed});
+  var show=gs.slice(0,3);
+  return '<section class="card"><div class="row"><h2>Vindo do Diárias</h2><a class="btn sm soft" href="../minha-quinzena/" style="text-decoration:none">Abrir Diárias</a></div>'+
+   '<p class="xs muted">Pagamentos das suas diárias, direto do outro app. Importe como receita sem digitar nada.</p>'+
+   show.map(function(g){
+     var when=g.payDate<iso(new Date())?'venceu '+fmtD(pDate(g.payDate)):'recebe '+fmtD(pDate(g.payDate));
+     return '<div class="row" style="gap:10px;padding:8px 0"><i style="width:12px;height:12px;border-radius:50%;flex:none;background:'+esc(g.color)+'"></i>'+
+      '<div style="flex:1;min-width:0"><b style="font-weight:600;overflow-wrap:anywhere">'+esc(g.name)+'</b><div class="xs muted">'+g.days+(g.days>1?' dias':' dia')+' · '+when+(g.confirmed?' · recebido lá':'')+'</div></div>'+
+      '<b class="num" style="white-space:nowrap">'+M(g.total)+'</b>'+
+      (g.imported&&!g.changed?pill('ok','check','importado'):'<button class="btn sm soft" data-a="diarias-imp" data-v="'+esc(g.key)+'">'+(g.changed?'Atualizar':'Importar')+'</button>')+'</div>'}).join('')+
+   (pend.length>1?'<button class="btn primary block" data-a="diarias-imp-all">Importar todos ('+pend.length+')</button>':'')+'</section>';
+}
+function importDiarias(keys){
+  var gs=(diariasGroups()||[]).filter(function(g){return keys.indexOf(g.key)>=0});
+  if(!gs.length)return;
+  mutate(gs.length===1?'Receita importada do Diárias':gs.length+' receitas importadas do Diárias',function(){
+    gs.forEach(function(g){
+      var ex=state.tx.filter(function(t){return t.dv==='diarias:'+g.key})[0];
+      var rec={id:ex?ex.id:uid(),tipo:'receita',desc:('Diárias · '+g.name).slice(0,60),valor:g.total/100,cat:'Renda extra',
+        mes:g.payDate.slice(0,7),dia:+g.payDate.slice(8,10),rec:false,meses:0,dv:'diarias:'+g.key,exemplo:false,pg:ex?ex.pg:{}};
+      if(ex)state.tx=state.tx.map(function(t){return t.id===ex.id?rec:t});else state.tx.push(rec);
+    });
+  });
+}
+
 /* ====================== Início ====================== */
 function viewInicio(){
   var c=ctx(curYM()),now=new Date(),dim=daysInMonth(now.getFullYear(),now.getMonth()),left=dim-now.getDate()+1;
@@ -237,7 +290,7 @@ function viewInicio(){
     '<button class="tile" data-a="tab" data-v="dividas"><small>Parcelas do mês</small><b class="num">'+M(c.parc)+'</b></button></div>';
   return topbar(saud,'<button class="icon-btn" data-a="gear" aria-label="Ajustes">'+ic('gear')+'</button>')+
     '<p class="small muted" style="margin:-8px 0 14px">'+cap(WD[now.getDay()])+', '+now.getDate()+' de '+MS[now.getMonth()]+' · seu dinheiro em um olhar</p>'+
-    hero+quick+resumo+prox+venc+fluxoHTML()+don;
+    hero+quick+resumo+diariasHTML()+prox+venc+fluxoHTML()+don;
 }
 function donutHTML(segs,total){
   var R=52,C=2*Math.PI*R,off=0;
@@ -970,6 +1023,8 @@ var A={
   'add-desp':function(){openTx(null,'despesa')},
   'add-rec':function(){openTx(null,'receita')},
   'rcb-go':function(){ui.tab='gastos';ui.page='rcb';window.scrollTo(0,0);renderAll(true)},
+  'diarias-imp':function(t){importDiarias([t.dataset.v])},
+  'diarias-imp-all':function(){importDiarias((diariasGroups()||[]).filter(function(g){return !g.imported||g.changed}).map(function(g){return g.key}))},
   'cat-go':function(t){if(t.dataset.v==='Outras'){ui.catF=null}else{ui.catF=t.dataset.v}ui.q='';ui.ym=curYM();go('gastos')},
   'cat-f':function(t){ui.catF=ui.catF===t.dataset.v?null:t.dataset.v;ui.txLimit=25;renderAll(false)},
   mpick:function(){ui.mpickY=+ui.ym.split('-')[0];openSheet('Escolher mês',monthPickerHTML(ui.mpickY))},
