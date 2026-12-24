@@ -29,6 +29,15 @@ async function load() {
     url: 'http://localhost/', runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
       w.localStorage.setItem('mapa-dividas-v1', JSON.stringify(seed()));
+      const now = new Date(), ym = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+      w.localStorage.setItem('diarias.v1', JSON.stringify({
+        companies: [{ id: 'c1', name: 'Casa Azul', color: '#5548e6' }],
+        entries: [
+          { companyId: 'c1', date: ym + '-05', base: 15000, lines: [], avulso: 0, payDate: ym + '-20' },
+          { companyId: 'c1', date: ym + '-06', base: 15000, lines: [{ kind: 'unit', value: 1000, qty: 2 }], avulso: 0, payDate: ym + '-20' }
+        ],
+        confirmed: {}
+      }));
       w.matchMedia = q => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} });
       w.scrollTo = () => {};
       w.addEventListener('error', e => errors.push(e.message));
@@ -82,5 +91,19 @@ test('seletor de mês e indicadores de Dívidas tocáveis', async () => {
   assert.match(x.view(), /Para quitar hoje/);
   x.click(x.byText('.herostats button', 'Você economiza'));
   assert.match(x.view(), /Quanto você pode pagar|Nome limpo|Ordem recomendada/);
+  assert.deepEqual(x.errors, []);
+});
+
+test('integração: pagamentos do Diárias aparecem e importam sem duplicar', async () => {
+  const x = await load();
+  assert.match(x.view(), /Vindo do Diárias/);
+  assert.match(x.view(), /Casa Azul/);
+  x.click(x.byText('button', 'Importar'));
+  assert.match(x.view(), /importado/);
+  const st = JSON.parse(x.w.localStorage.getItem('mapa-dividas-v1'));
+  const imp = st.tx.filter(t => t.dv && t.dv.indexOf('diarias:') === 0);
+  assert.equal(imp.length, 1);
+  assert.equal(imp[0].valor, 320);
+  assert.equal(imp[0].tipo, 'receita');
   assert.deepEqual(x.errors, []);
 });
