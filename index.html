@@ -244,6 +244,19 @@ details.flat[open]{padding-bottom:16px}details.flat>*+*:not(summary){margin-top:
 .pd-val small{color:var(--muted);font-size:11px}
 .pd-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
 .pd-foot b{color:var(--fg)}
+
+/* Gastos premium: um cartão por dia */
+.daycard{padding:14px 18px 8px}
+.dayhead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.dayhead b{font:700 13px var(--fd);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.dayhead .num{font:700 15px var(--fd)}
+.dayhead .pos{color:var(--ok)}
+.dayhead .neg{color:var(--bad)}
+.dayitems .swipe{border-top:0}
+.dayitems .swipe+.swipe{border-top:1px solid var(--line)}
+.txrow{min-height:68px}
+.txrow .cat-ic{border-radius:15px;width:46px;height:46px}
+.txrow .ri-val{font-size:16px}
 </style>
 </head>
 <body>
@@ -1118,12 +1131,21 @@ function viewGastos(){
   if(!list.length){body='<section class="card">'+empty(ui.q||ui.catF?'Nada encontrado':'Nenhum lançamento em '+ymLabel(ui.ym),ui.q||ui.catF?'Ajuste a busca ou toque de novo na categoria para limpar o filtro.':'Toque no + para registrar o primeiro gasto.','Registrar gasto','add')+'</section>'}
   else{
     var shownL=list.slice(0,ui.txLimit),html='',last=null;
+    var CATCOL={'Moradia':'#2457F5','Mercado':'#12804F','Transporte':'#B7791F','Saúde':'#D64570','Educação':'#7C4DBD','Restaurantes e delivery':'#E4572E','Lazer':'#0E9594','Assinaturas':'#5B83F7','Compras':'#C2185B','Salário':'#12804F','Renda extra':'#2E9E6B','Outros':'#5B6578'};
+    var dayTot={};
+    list.forEach(function(t){var d=effDay(t,ui.ym);dayTot[d]=(dayTot[d]||0)+(t.tipo==='receita'?cts(t.valor):-cts(t.valor))});
     shownL.forEach(function(t){
-      var d=effDay(t,ui.ym);if(d!==last){html+='<div class="day-h">'+esc(dayLabel(ui.ym,d))+'</div>';last=d}
-      var rec=t.tipo==='receita';
-      html+='<div class="swipe"><div class="swipe-bg">'+ic('trash')+'Apagar</div><div class="row-item" role="button" tabindex="0" data-a="edit-tx" data-id="'+esc(t.id)+'"><span class="cat-ic">'+ic(ICON[t.cat]||'dots')+'</span><span class="ri-main"><b>'+esc(t.desc)+'</b><small>'+esc(t.cat)+(t.rec?' · '+ic('repeat','sm')+(t.meses?' parcela '+(mDiff(t.mes,ui.ym)+1)+' de '+t.meses:' todo mês'):'')+'</small></span><span class="ri-val'+(rec?' in':'')+'">'+(rec?'+ ':'')+M(cts(t.valor))+'</span></div></div>';
+      var d=effDay(t,ui.ym);
+      if(d!==last){
+        if(last!==null)html+='</div></section>';
+        var dt2=dayTot[d]||0;
+        html+='<section class="card daycard"><div class="dayhead"><b>'+esc(dayLabel(ui.ym,d))+'</b><span class="num '+(dt2>=0?'pos':'neg')+'">'+(dt2>=0?'+ ':'− ')+M(Math.abs(dt2))+'</span></div><div class="dayitems">';
+        last=d}
+      var rec=t.tipo==='receita',col=CATCOL[t.cat]||'#5B6578';
+      html+='<div class="swipe"><div class="swipe-bg">'+ic('trash')+'Apagar</div><div class="row-item txrow" role="button" tabindex="0" data-a="edit-tx" data-id="'+esc(t.id)+'"><span class="cat-ic" style="background:'+col+'22;color:'+col+'">'+ic(ICON[t.cat]||'dots')+'</span><span class="ri-main"><b>'+esc(t.desc)+'</b><small>'+esc(t.cat)+(t.rec?' · '+ic('repeat','sm')+(t.meses?' parcela '+(mDiff(t.mes,ui.ym)+1)+' de '+t.meses:' todo mês'):'')+(t.dv&&t.dv.indexOf('diarias:')===0?' · veio do Diárias':'')+'</small></span><span class="ri-val'+(rec?' in':'')+'">'+(rec?'+ ':'− ')+M(cts(t.valor))+'</span></div></div>';
     });
-    body='<section class="card">'+html+(list.length>shownL.length?'<button class="btn block" data-a="more-tx">Ver mais '+(list.length-shownL.length)+' lançamentos</button>':'')+'</section><p class="xs muted" style="text-align:center;margin-top:-6px">Deslize para a esquerda para apagar.</p>';
+    if(last!==null)html+='</div></section>';
+    body=html+(list.length>shownL.length?'<button class="btn block" data-a="more-tx" style="margin-bottom:14px">Ver mais '+(list.length-shownL.length)+' lançamentos</button>':'')+'<p class="xs muted" style="text-align:center">Deslize um lançamento para a esquerda para apagar.</p>';
   }
   return topbar('Gastos')+head+sum1+chips+busca+diasHTML()+body;
 }
