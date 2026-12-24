@@ -52,8 +52,8 @@ function haptic(){try{if(navigator.vibrate)navigator.vibrate(12)}catch(e){}}
 function reduced(){try{return matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){return false}}
 
 /* ====================== Estado ====================== */
-var prefs={tema:'auto',hide:false,pin:null,notif:false,notifDia:''};
-try{var pp=JSON.parse(localStorage.getItem(UIKEY)||'null');if(pp){prefs.tema=['auto','claro','escuro'].indexOf(pp.tema)>=0?pp.tema:'auto';prefs.hide=!!pp.hide;if(pp.pin&&pp.pin.salt&&pp.pin.hash)prefs.pin={salt:String(pp.pin.salt),hash:String(pp.pin.hash)};prefs.notif=!!pp.notif;prefs.notifDia=String(pp.notifDia||'')}}catch(e){}
+var prefs={tema:'auto',hide:false,pin:null,notif:false,notifDia:'',diariasAuto:false};
+try{var pp=JSON.parse(localStorage.getItem(UIKEY)||'null');if(pp){prefs.tema=['auto','claro','escuro'].indexOf(pp.tema)>=0?pp.tema:'auto';prefs.hide=!!pp.hide;if(pp.pin&&pp.pin.salt&&pp.pin.hash)prefs.pin={salt:String(pp.pin.salt),hash:String(pp.pin.hash)};prefs.notif=!!pp.notif;prefs.notifDia=String(pp.notifDia||'');prefs.diariasAuto=!!pp.diariasAuto}}catch(e){}
 function savePrefs(){try{localStorage.setItem(UIKEY,JSON.stringify(prefs))}catch(e){}}
 
 function seedTx(){var m=curYM();function t(tipo,desc,valor,cat,rec){return{id:uid(),tipo:tipo,desc:desc,valor:valor,cat:cat,mes:m,dia:0,rec:!!rec,exemplo:true}}
@@ -208,6 +208,15 @@ function diariasGroups(){
 }
 function diariasHTML(){
   var gs=diariasGroups();if(!gs||!gs.length)return '';
+  if(prefs.diariasAuto){
+    var pendAuto=gs.filter(function(g){return !g.imported||g.changed});
+    if(pendAuto.length&&!ui.diariasSyncing){
+      ui.diariasSyncing=true;
+      setTimeout(function(){ui.diariasSyncing=false;
+        var keys=(diariasGroups()||[]).filter(function(g){return !g.imported||g.changed}).map(function(g){return g.key});
+        if(keys.length)importDiarias(keys)},60);
+    }
+  }
   var pend=gs.filter(function(g){return !g.imported||g.changed});
   var show=gs.slice(0,3);
   return '<section class="card"><div class="row"><h2>Vindo do Diárias</h2><a class="btn sm soft" href="../minha-quinzena/" style="text-decoration:none">Abrir Diárias</a></div>'+
@@ -218,7 +227,8 @@ function diariasHTML(){
       '<div style="flex:1;min-width:0"><b style="font-weight:600;overflow-wrap:anywhere">'+esc(g.name)+'</b><div class="xs muted">'+g.days+(g.days>1?' dias':' dia')+' · '+when+(g.confirmed?' · recebido lá':'')+'</div></div>'+
       '<b class="num" style="white-space:nowrap">'+M(g.total)+'</b>'+
       (g.imported&&!g.changed?pill('ok','check','importado'):'<button class="btn sm soft" data-a="diarias-imp" data-v="'+esc(g.key)+'">'+(g.changed?'Atualizar':'Importar')+'</button>')+'</div>'}).join('')+
-   (pend.length>1?'<button class="btn primary block" data-a="diarias-imp-all">Importar todos ('+pend.length+')</button>':'')+'</section>';
+   (pend.length>1&&!prefs.diariasAuto?'<button class="btn primary block" data-a="diarias-imp-all">Importar todos ('+pend.length+')</button>':'')+
+   '<label class="check" style="border-top:1px solid var(--line);padding-top:10px"><input type="checkbox" data-f="diarias-auto"'+(prefs.diariasAuto?' checked':'')+'> Importar automaticamente ao abrir o app</label></section>';
 }
 function importDiarias(keys){
   var gs=(diariasGroups()||[]).filter(function(g){return keys.indexOf(g.key)>=0});
@@ -1199,6 +1209,7 @@ document.addEventListener('keydown',function(e){
 });
 function onField(e){
   var t=e.target,f=t.dataset&&t.dataset.f;if(!f)return;var isInput=e.type==='input';
+  if(f==='diarias-auto'){prefs.diariasAuto=t.checked;savePrefs();renderAll(false);return}
   if(f==='q'&&isInput){ui.q=t.value;ui.txLimit=25;var pos=t.selectionStart;renderAll(false);var nq=qs('#tx-q');if(nq){nq.focus();try{nq.setSelectionRange(pos,pos)}catch(x){}}return}
   if(f==='quick'&&isInput){var q=parseQuick(t.value);if(q.cents>0){ui.tx.cents=Math.min(q.cents,99999999999);updAmt()}
     if(q.text){var g=guessCat(q.text,ui.tx.tipo);if(g){ui.tx.cat=g;updCats()}ui.tx.desc=q.text}}
