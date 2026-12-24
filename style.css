@@ -275,3 +275,32 @@ details.flat[open]{padding-bottom:16px}details.flat>*+*:not(summary){margin-top:
 .v2-link{display:flex;flex-direction:column;align-items:center;gap:2px;margin:-6px 0}
 .v2-link span{width:2px;height:18px;background:repeating-linear-gradient(var(--accent) 0 4px,transparent 4px 8px)}
 .v2-link em{font-style:normal;font-size:11px;color:var(--accent);font-weight:600}
+
+/* ===== Premium total ===== */
+:root{--r:24px;--shadow:0 2px 4px rgba(16,24,40,.04),0 16px 40px rgba(16,24,40,.08)}
+body{background:radial-gradient(120% 60% at 50% -10%,var(--accent-soft) 0%,var(--bg) 55%) fixed,var(--bg)}
+.card{border-color:transparent}
+.hero{background:linear-gradient(135deg,#2E63FF 0%,#123a9e 70%);position:relative;overflow:hidden;border-radius:28px;padding:22px}
+.hero::after{content:"";position:absolute;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.28),transparent 65%);top:-130px;right:-70px;pointer-events:none}
+.hero .big{font-size:48px}
+.herostats button{background:rgba(255,255,255,.14);border-radius:16px;backdrop-filter:blur(4px)}
+.quick button,.qa{border-radius:20px}
+.tile{border-radius:18px}
+.pd-ini.bad{background:var(--bad-soft);color:var(--bad)}
+nav.tabs,.tabbar{backdrop-filter:blur(18px) saturate(1.4)}
+.btn{border-radius:16px}
+.btn.primary{background:linear-gradient(135deg,#2E63FF,#123a9e);border-color:transparent;box-shadow:0 8px 20px rgba(36,87,245,.35)}
+.chip{border-radius:999px}
+.seg{border-radius:16px;padding:4px}
+.seg button{border-radius:12px}
+input,select,textarea{border-radius:14px!important}
+.sheet{border-radius:28px 28px 0 0}
+.daycard,.cycle,.pdebt,.venc2{box-shadow:0 6px 18px rgba(16,24,40,.05)}
+h1{font-size:28px}
+@media (prefers-reduced-motion:no-preference){
+ .card{animation:rise .35s ease both}
+ @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+}
+.nav{background:color-mix(in srgb,var(--surface) 82%,transparent);backdrop-filter:blur(18px) saturate(1.4);border-top-color:transparent;box-shadow:0 -8px 30px rgba(16,24,40,.08)}
+.nav button[aria-current=page]{background:var(--accent-soft)}
+.nav .fab{background:linear-gradient(135deg,#2E63FF,#123a9e);box-shadow:0 12px 26px rgba(36,87,245,.45)}
