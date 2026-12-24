@@ -22,13 +22,14 @@ function seed() {
   };
 }
 
-async function load() {
+async function load(extra) {
   const errors = [], vc = new VirtualConsole();
   vc.on('jsdomError', e => { if (!/Could not load|Not implemented/.test(e.message)) errors.push(e.message); });
   const dom = new JSDOM(html, {
     url: 'http://localhost/', runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
-      w.localStorage.setItem('mapa-dividas-v1', JSON.stringify(seed()));
+      w.localStorage.setItem('mapa-dividas-v1', JSON.stringify((extra && extra.state) || seed()));
+      if (extra && extra.ui) w.localStorage.setItem('mapa-dividas-ui-v2', JSON.stringify(extra.ui));
       const now = new Date(), ym = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
       w.localStorage.setItem('diarias.v1', JSON.stringify({
         companies: [{ id: 'c1', name: 'Casa Azul', color: '#5548e6' }],
@@ -106,4 +107,21 @@ test('integração: pagamentos do Diárias aparecem e importam sem duplicar', as
   assert.equal(imp[0].valor, 320);
   assert.equal(imp[0].tipo, 'receita');
   assert.deepEqual(x.errors, []);
+});
+
+test('reparo: duplicadas da sincronização são removidas e não voltam', async () => {
+  const x = await load();
+  // simula o estrago: duas receitas importadas com a chave cortada em 20 caracteres
+  const now = new Date(), ym = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+  const st = JSON.parse(x.w.localStorage.getItem('mapa-dividas-v1'));
+  const dup = id => ({ id, tipo: 'receita', desc: 'Diárias · Casa Azul', valor: 320, cat: 'Renda extra', mes: ym, dia: 20, rec: false, dv: 'diarias:c1|' + ym + '-2' });
+  st.tx.push(dup('dup1'), dup('dup2'));
+  const x2 = await load({ state: st, ui: { diariasAuto: true } });
+  await new Promise(r => setTimeout(r, 300));
+  const st2 = JSON.parse(x2.w.localStorage.getItem('mapa-dividas-v1'));
+  const imp = st2.tx.filter(t => t.dv && t.dv.indexOf('diarias:') === 0);
+  assert.equal(imp.length, 1, 'sobra uma só');
+  assert.equal(imp[0].valor, 320);
+  assert.match(x2.view(), /importado/);
+  assert.deepEqual(x2.errors, []);
 });

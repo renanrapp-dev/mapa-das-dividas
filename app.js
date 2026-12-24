@@ -90,7 +90,7 @@ function sanitize(s){
     debts:s.debts.map(cleanDebt),
     tx:txIn.map(function(t){var tipo=t.tipo==='receita'?'receita':'despesa';var names=tipo==='receita'?CATS_R:CATS_D.map(function(c){return c[0]});
       return{id:String(t.id||uid()).slice(0,20),tipo:tipo,desc:String(t.desc||'Sem descrição').slice(0,60),valor:Math.max(0,num(t.valor,0)),
-        cat:names.indexOf(t.cat)>=0?t.cat:'Outros',mes:isYM(t.mes)?t.mes:curYM(),dia:clamp(Math.round(num(t.dia,0)),0,31),rec:!!t.rec,meses:t.rec?clamp(Math.round(num(t.meses,0)),0,120):0,dv:t.dv?String(t.dv).slice(0,20):'',pg:cleanPg(t.pg),exemplo:!!t.exemplo}}),
+        cat:names.indexOf(t.cat)>=0?t.cat:'Outros',mes:isYM(t.mes)?t.mes:curYM(),dia:clamp(Math.round(num(t.dia,0)),0,31),rec:!!t.rec,meses:t.rec?clamp(Math.round(num(t.meses,0)),0,120):0,dv:t.dv?String(t.dv).slice(0,80):'',pg:cleanPg(t.pg),exemplo:!!t.exemplo}}),
     metas:metasIn.map(function(m){return{id:String(m.id||uid()).slice(0,20),nome:String(m.nome||'Meta').slice(0,60),alvo:Math.max(0,num(m.alvo,0)),guardado:Math.max(0,num(m.guardado,0)),mes:isYM(m.mes)?m.mes:addMonths(curYM(),12),exemplo:!!m.exemplo}}),
     reserva:has('reserva')?Math.max(0,num(s.reserva,0)):(inEx?800:0),aporte:has('aporte')?Math.max(0,num(s.aporte,0)):(inEx?300:0),
     exemploInv:has('exemploInv')?!!s.exemploInv:inEx,reservaMeses:[3,6,12].indexOf(Number(s.reservaMeses))>=0?Number(s.reservaMeses):6,
@@ -197,6 +197,21 @@ function diariasGroups(){
       groups[k].total+=tot;groups[k].days++;
     });
     var hoje=iso(new Date());
+    if(!ui.diariasRepaired){
+      ui.diariasRepaired=true;
+      var seen={},changed=false;
+      state.tx=state.tx.filter(function(t){
+        if(!t.dv||t.dv.indexOf('diarias:')!==0)return true;
+        var gk=Object.keys(groups).filter(function(k){
+          var g=groups[k];
+          return ('diarias:'+k).indexOf(t.dv)===0&&t.mes===g.payDate.slice(0,7)&&t.dia===+g.payDate.slice(8,10)})[0];
+        if(!gk)return true;
+        if(seen[gk]){changed=true;return false}
+        seen[gk]=1;
+        if(t.dv!=='diarias:'+gk){t.dv='diarias:'+gk;changed=true}
+        return true});
+      if(changed)save();
+    }
     return Object.keys(groups).map(function(k){var g=groups[k];
       g.confirmed=!!(d.confirmed&&d.confirmed[k]===g.total);
       g.imported=state.tx.filter(function(t){return t.dv==='diarias:'+k})[0]||null;
