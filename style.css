@@ -225,3 +225,16 @@ details.flat[open]{padding-bottom:16px}details.flat>*+*:not(summary){margin-top:
 .pd-val small{color:var(--muted);font-size:11px}
 .pd-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
 .pd-foot b{color:var(--fg)}
+
+/* Gastos premium: um cartão por dia */
+.daycard{padding:14px 18px 8px}
+.dayhead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.dayhead b{font:700 13px var(--fd);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.dayhead .num{font:700 15px var(--fd)}
+.dayhead .pos{color:var(--ok)}
+.dayhead .neg{color:var(--bad)}
+.dayitems .swipe{border-top:0}
+.dayitems .swipe+.swipe{border-top:1px solid var(--line)}
+.txrow{min-height:68px}
+.txrow .cat-ic{border-radius:15px;width:46px;height:46px}
+.txrow .ri-val{font-size:16px}
