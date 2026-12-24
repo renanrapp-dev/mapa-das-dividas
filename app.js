@@ -315,7 +315,20 @@ function viewInicio(){
     '<button class="tile" data-a="tab" data-v="dividas"><small>Parcelas do mês</small><b class="num">'+M(c.parc)+'</b></button></div>';
   return topbar(saud,'<button class="icon-btn" data-a="gear" aria-label="Ajustes">'+ic('gear')+'</button>')+
     '<p class="small muted" style="margin:-8px 0 14px">'+cap(WD[now.getDay()])+', '+now.getDate()+' de '+MS[now.getMonth()]+' · seu dinheiro em um olhar</p>'+
-    hero+quick+resumo+diariasHTML()+prox+venc+fluxoHTML()+don;
+    hero+quick+resumo+hojeHTML(c,left)+diariasHTML()+prox+venc+fluxoHTML()+don;
+}
+function hojeHTML(c,left){
+  if(c.ent<=0)return '';
+  var hoje=iso(new Date()),gastoHoje=sum(state.tx.filter(function(t){return !t.exemplo&&t.tipo==='despesa'&&t.mes===curYM()&&effDay(t,curYM())===new Date().getDate()&&!t.rec}),function(t){return cts(t.valor)});
+  var perDay=Math.max(0,Math.floor(c.sobra/left)),restaHoje=perDay-gastoHoje;
+  return '<section class="card"><div class="row"><h2>Hoje</h2>'+pill(restaHoje>=0?'ok':'bad',restaHoje>=0?'check':'alert',restaHoje>=0?'dentro do ritmo':'acima do ritmo')+'</div>'+
+   '<div class="tiles3" style="margin:12px 0 4px">'+
+   '<div class="tile"><small>Posso gastar hoje</small><b class="num" style="color:var(--ok)">'+M(perDay)+'</b></div>'+
+   '<div class="tile"><small>Já gastei hoje</small><b class="num">'+M(gastoHoje)+'</b></div>'+
+   '<div class="tile"><small>'+(restaHoje>=0?'Ainda resta hoje':'Passou do dia')+'</small><b class="num" style="color:var(--'+(restaHoje>=0?'ok':'bad')+')">'+M(Math.abs(restaHoje))+'</b></div></div>'+
+   '<div class="field" style="margin-top:10px"><label for="cabe">Cabe no mês? Testa uma compra</label>'+
+   '<div class="row"><input type="text" inputmode="decimal" id="cabe" data-f="cabe" placeholder="Ex.: tênis 280" style="flex:1;min-width:0">'+
+   '<button class="btn soft" data-a="cabe">Testar</button></div><p class="small" id="cabe-out" aria-live="polite"></p></div></section>';
 }
 function donutHTML(segs,total){
   var R=52,C=2*Math.PI*R,off=0;
@@ -520,7 +533,8 @@ function txSheetHTML(){
   var x=ui.tx,keys=['1','2','3','4','5','6','7','8','9','00','0','b'];
   return '<div class="seg" style="margin:0"><button data-a="tx-tipo" data-v="despesa" aria-pressed="'+(x.tipo==='despesa')+'">Gasto</button><button data-a="tx-tipo" data-v="receita" aria-pressed="'+(x.tipo==='receita')+'">Receita</button></div>'+
    '<div class="amt" id="amt" aria-live="polite">'+(prefs.hide?'R$ ••••':nf.format(x.cents/100))+'</div>'+
-   '<input type="text" id="tx-quick" data-f="quick" placeholder="ou escreva: mercado 87,50" autocomplete="off" aria-label="Escrever o lançamento em texto livre">'+
+   '<div class="row" style="gap:8px"><input type="text" id="tx-quick" data-f="quick" placeholder="fala ou escreve: mercado 87,50" autocomplete="off" aria-label="Escrever o lançamento em texto livre" style="flex:1;min-width:0">'+
+   '<button class="btn soft" data-a="voz" aria-label="Lançar por voz">Voz</button></div>'+
    '<div class="cats" id="cats">'+catGrid()+'</div>'+
    '<details class="flat" style="margin:0"><summary>'+ic('cal','md')+'<span id="dlbl">'+esc(txDateLabel())+'</span> · data, nota e repetição</summary>'+
    '<div class="field"><label for="tx-date">Data</label><input type="date" id="tx-date" data-f="date" value="'+esc(x.date)+'"></div>'+
@@ -1188,6 +1202,28 @@ var A={
   'pay-inst':function(t){payInst(t.dataset.id)},
   sub:function(t){ui.sub=t.dataset.v;renderAll(false)},
   'di-sort':function(t){ui.diSort=t.dataset.v;renderAll(false)},
+  cabe:function(){
+    var inp=qs('#cabe'),out=qs('#cabe-out');if(!inp||!out)return;
+    var pq=parseQuick(inp.value),c=ctx(curYM());
+    if(!(pq.cents>0)){out.textContent='Escreve o valor, tipo: tênis 280.';return}
+    var resta=c.sobra-pq.cents;
+    out.innerHTML=resta>=0
+      ?'Cabe sim. Depois dessa compra ainda sobram <b class="num">'+M(resta)+'</b> no mês.'
+      :'Não cabe sem apertar: faltariam <b class="num">'+M(-resta)+'</b>. Se esperar o próximo recebimento, volta a caber.';
+  },
+  voz:function(){
+    var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+    var inp=qs('#tx-quick');
+    if(!SR){if(inp){inp.focus();inp.placeholder='Sem microfone aqui — escreve: mercado 87,50'}return}
+    var r=new SR();r.lang='pt-BR';r.interimResults=false;
+    if(inp)inp.placeholder='Ouvindo… fala o gasto';
+    r.onresult=function(e){
+      var txt=e.results[0][0].transcript;
+      if(inp){inp.value=txt;inp.dispatchEvent(new Event('input',{bubbles:true}))}
+    };
+    r.onerror=function(){if(inp)inp.placeholder='Não consegui ouvir — escreve: mercado 87,50'};
+    r.start();
+  },
   all:function(t){ui[t.dataset.v]=true;if(t.dataset.v==='planAll'){qs('#plan-out').innerHTML=planOutHTML()}else renderAll(false)},
   'usa-sobra':function(){var c=ctx(curYM());state.verba=Math.max(0,c.sobra)/100;save();renderAll(false)},
   'inv-step':function(t){var n=+t.dataset.v;ui.inv=(ui.inv===n)?-1:n;if(ui.inv===-1)ui.inv=null,ui.invClosed=true;renderAll(false)},
