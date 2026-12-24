@@ -1,0 +1,86 @@
+/* Repaginação: auditoria de clique (jsdom). */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const html = fs.readFileSync('index.html', 'utf8');
+
+function seed() {
+  const now = new Date(), ym = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+  return {
+    renda: 4000, extra: 0, debts: [
+      { id: 'd1', nome: 'Cartão X', situ: 'atraso', saldo: 2000, quit: 800, orig: 1500, desde: '2024-01', neg: true, jurosAtraso: 5 },
+      { id: 'd2', nome: 'Financiamento', situ: 'dia', saldo: 6000, parcela: 500, juros: 2, dia: 10, restantes: 12 }
+    ],
+    tx: [
+      { id: 't1', tipo: 'receita', desc: 'Salário', valor: 4000, cat: 'Salário', mes: ym, dia: 6, rec: true },
+      { id: 't2', tipo: 'despesa', desc: 'Mercado da esquina', valor: 450, cat: 'Mercado', mes: ym, dia: 7, rec: false },
+      { id: 't3', tipo: 'despesa', desc: 'Aluguel', valor: 1200, cat: 'Moradia', mes: ym, dia: 10, rec: true }
+    ],
+    metas: [], reserva: 1000, aporte: 200, reservaMeses: 6, taxaBruta: 13.75, anos: 5,
+    orcamento: {}, hist: [], estrategia: 'desconto', verba: 300, agora: 0, quitadas: [], ativos: [], log: []
+  };
+}
+
+async function load() {
+  const errors = [], vc = new VirtualConsole();
+  vc.on('jsdomError', e => { if (!/Could not load|Not implemented/.test(e.message)) errors.push(e.message); });
+  const dom = new JSDOM(html, {
+    url: 'http://localhost/', runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc,
+    beforeParse(w) {
+      w.localStorage.setItem('mapa-dividas-v1', JSON.stringify(seed()));
+      w.matchMedia = q => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} });
+      w.scrollTo = () => {};
+      w.addEventListener('error', e => errors.push(e.message));
+    }
+  });
+  await new Promise(r => setTimeout(r, 120));
+  const w = dom.window, d = w.document;
+  const click = el => { assert.ok(el, 'elemento para clicar existe'); el.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true })); };
+  const view = () => d.querySelector('#view').textContent;
+  const byText = (sel, txt) => [...d.querySelectorAll(sel)].find(e => e.textContent.includes(txt));
+  return { w, d, errors, click, view, byText };
+}
+
+test('início sem backup na entrada, com ações rápidas e resumo tocável', async () => {
+  const x = await load();
+  assert.doesNotMatch(x.view(), /Fazer backup agora/);
+  assert.match(x.view(), /Entrou no mês/);
+  x.click(x.byText('.quick button', 'Recebimentos'));
+  assert.match(x.view(), /Já caiu|Nenhum recebimento/);
+  x.click(x.d.querySelector('[data-a="rcb-back"]'));
+  assert.match(x.view(), /Gasto no mês/);
+  assert.deepEqual(x.errors, []);
+});
+
+test('categoria do donut leva a Gastos filtrado; busca filtra', async () => {
+  const x = await load();
+  const lg = x.byText('.lgbtn', 'Moradia');
+  assert.ok(lg, 'legenda tocável');
+  x.click(lg);
+  assert.match(x.view(), /Aluguel/);
+  assert.doesNotMatch(x.view(), /Mercado da esquina/);
+  const chip = x.byText('.catfilter .chip', 'Moradia');
+  x.click(chip);
+  assert.match(x.view(), /Mercado da esquina/);
+  const q = x.d.querySelector('#tx-q');
+  q.value = 'mercado';
+  q.dispatchEvent(new x.w.Event('input', { bubbles: true }));
+  assert.match(x.view(), /Mercado da esquina/);
+  assert.doesNotMatch(x.view(), /Aluguel/);
+  assert.deepEqual(x.errors, []);
+});
+
+test('seletor de mês e indicadores de Dívidas tocáveis', async () => {
+  const x = await load();
+  x.click(x.byText('#nav button', 'Gastos'));
+  x.click(x.d.querySelector('[data-a="mpick"]'));
+  assert.equal(x.d.querySelectorAll('.monthcell').length, 12);
+  x.click(x.d.querySelector('.monthcell:not(.sel)'));
+  assert.match(x.view(), /Gasto no mês/);
+  x.click(x.byText('#nav button', 'Dívidas'));
+  assert.match(x.view(), /Para quitar hoje/);
+  x.click(x.byText('.herostats button', 'Você economiza'));
+  assert.match(x.view(), /Quanto você pode pagar|Nome limpo|Ordem recomendada/);
+  assert.deepEqual(x.errors, []);
+});

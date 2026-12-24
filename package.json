@@ -4,8 +4,8 @@
   "version": "2.0.0",
   "description": "Finanças pessoais: gastos, dívidas, plano de quitação e investimentos. PWA de arquivo único, dados no aparelho.",
   "scripts": {
-    "test": "node --test core.test.js",
+    "test": "node --test core.test.js nav.test.js",
     "build": "node build.js",
-    "check": "node --check core.js && node --check app.js && node --check build.js && node --test core.test.js && node build.js"
+    "check": "node --check core.js && node --check app.js && node --check build.js && node --test core.test.js && node build.js nav.test.js"
   }
 }
