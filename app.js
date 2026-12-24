@@ -333,6 +333,51 @@ function dayLabel(ym,dia){
 function orcWorst(c){
   var w=0;CATS_D.forEach(function(k){var l=cts(state.orcamento[k[0]]||0);if(l>0){var p=(c.porCat[k[0]]||0)/l*100;if(p>w)w=p}});return w;
 }
+function vencimentosHTML(){
+  var ym=ui.ym;
+  function bucket(dia){return dia<=10?10:(dia<=20?20:10)}
+  var B={10:{entra:0,contas:0,its:[],recs:[]},20:{entra:0,contas:0,its:[],recs:[]}};
+  state.tx.forEach(function(t){
+    if(t.exemplo||!(t.mes===ym||(t.rec&&t.mes<ym&&(!t.meses||mDiff(t.mes,ym)<t.meses))))return;
+    var dia=effDay(t,ym),b=bucket(dia);
+    if(t.tipo==='receita'){B[b].entra+=cts(t.valor);B[b].recs.push({n:t.desc,d:dia,v:cts(t.valor)})}
+    else{B[b].contas+=cts(t.valor);B[b].its.push({n:t.desc,d:dia,v:cts(t.valor)})}
+  });
+  diaDebts().forEach(function(d){
+    if(d.exemplo)return;
+    var dia=d.dia||1,b=bucket(dia);
+    B[b].contas+=cts(d.parcela);B[b].its.push({n:d.nome+' (parcela)',d:dia,v:cts(d.parcela)});
+  });
+  if(!B[10].entra&&!B[20].entra&&!B[10].contas&&!B[20].contas)return '';
+  var sobra10=B[10].entra-B[10].contas;
+  var disp20=B[20].entra+sobra10,sobra20=disp20-B[20].contas;
+  function card(dia,periodo,entra,contas,sobra,extra){
+    var pct=entra>0?clamp(contas/entra*100,0,100):0,neg=sobra<0;
+    var C=2*Math.PI*30,off=C*(1-pct/100);
+    return '<div class="venc2">'+
+     '<div class="v2-top"><span class="v2-date"><b>'+dia+'</b><small>vence</small></span>'+
+     '<div class="v2-main"><b>Dia '+dia+'</b><span class="xs muted">'+periodo+'</span>'+
+     '<span class="v2-sobra '+(neg?'neg':'pos')+'">'+(neg?'Falta ':'Sobra ')+M(Math.abs(sobra))+'</span></div>'+
+     '<svg class="v2-ring" viewBox="0 0 72 72" role="img" aria-label="'+Math.round(pct)+'% comprometido">'+
+     '<circle cx="36" cy="36" r="30" class="ring-bg"/><circle cx="36" cy="36" r="30" class="ring-fg '+(neg?'bad':(pct>85?'warn':'ok'))+'" stroke-dasharray="'+C.toFixed(1)+'" stroke-dashoffset="'+off.toFixed(1)+'"/>'+
+     '<text x="36" y="40" text-anchor="middle">'+Math.round(pct)+'%</text></svg></div>'+
+     '<div class="v2-rows">'+
+     '<div class="v2-row"><span>'+ic('down')+(extra||'Você recebe')+'</span><b class="num" style="color:var(--ok)">+ '+M(entra)+'</b></div>'+
+     '<div class="v2-row"><span>'+ic('up')+'Contas do período</span><b class="num">− '+M(contas)+'</b></div></div>'+
+     (B[dia].its.length?'<details class="flat" style="margin:10px 0 0"><summary>'+B[dia].its.length+(B[dia].its.length===1?' conta':' contas')+' · toca para ver</summary>'+
+       B[dia].its.slice().sort(function(a,b){return a.d-b.d}).map(function(i){return '<div class="row small" style="padding:6px 0"><span style="min-width:0;overflow-wrap:anywhere">'+esc(i.n)+' <span class="muted">· dia '+i.d+'</span></span><b class="num" style="white-space:nowrap">'+M(i.v)+'</b></div>'}).join('')+'</details>'
+       :'<p class="xs muted" style="margin-top:8px">Nenhuma conta neste período.</p>')+'</div>';
+  }
+  var totEntra=B[10].entra+B[20].entra,totContas=B[10].contas+B[20].contas;
+  return '<section class="card vencwrap"><div class="venc-hero"><small>Seus dois vencimentos · '+monthLabel(ym)+'</small>'+
+   '<div class="vh-grid"><div><span>Entra no mês</span><b class="num">'+M(totEntra)+'</b></div>'+
+   '<div><span>Contas do mês</span><b class="num">'+M(totContas)+'</b></div>'+
+   '<div><span>'+(sobra20<0?'Falta no mês':'Sobra no mês')+'</span><b class="num">'+M(Math.abs(sobra20))+'</b></div></div></div>'+
+   card(10,'recebe até o dia 10',B[10].entra,B[10].contas,sobra10)+
+   '<div class="v2-link" aria-hidden="true"><span></span>'+(sobra10>0?'<em>sobra do dia 10 desce para o dia 20 ↓</em>':'')+'</div>'+
+   card(20,'recebe do dia 11 ao 20'+(sobra10>0?' + sobra do dia 10':''),disp20,B[20].contas,sobra20,sobra10!==0?'Recebe + sobra':'Você recebe')+
+   '</section>';
+}
 function viewGastos(){
   if(ui.page==='rcb')return viewRcb();
   var c=ctx(ui.ym),w=orcWorst(c),neg=c.sobra<0;
@@ -369,7 +414,7 @@ function viewGastos(){
     if(last!==null)html+='</div></section>';
     body=html+(list.length>shownL.length?'<button class="btn block" data-a="more-tx" style="margin-bottom:14px">Ver mais '+(list.length-shownL.length)+' lançamentos</button>':'')+'<p class="xs muted" style="text-align:center">Deslize um lançamento para a esquerda para apagar.</p>';
   }
-  return topbar('Gastos')+head+sum1+chips+busca+diasHTML()+body;
+  return topbar('Gastos')+head+sum1+vencimentosHTML()+chips+busca+'<details class="flat"'+(ui.q||ui.catF?' open':'')+'><summary>Todos os lançamentos do mês</summary><div style="margin-top:10px">'+body+'</div></details>';
 }
 
 /* ====================== Recebimentos (quanto cai e o que cada um paga) ====================== */

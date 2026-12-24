@@ -68,16 +68,18 @@ test('categoria do donut leva a Gastos filtrado; busca filtra', async () => {
   const lg = x.byText('.lgbtn', 'Moradia');
   assert.ok(lg, 'legenda tocável');
   x.click(lg);
-  assert.match(x.view(), /Aluguel/);
-  assert.doesNotMatch(x.view(), /Mercado da esquina/);
+  assert.match(x.view(), /Seus dois vencimentos/);
+  const lista = () => [...x.d.querySelectorAll('details.flat')].find(e => e.textContent.includes('Todos os lançamentos')).textContent;
+  assert.match(lista(), /Aluguel/);
+  assert.doesNotMatch(lista(), /Mercado da esquina/);
   const chip = x.byText('.catfilter .chip', 'Moradia');
   x.click(chip);
-  assert.match(x.view(), /Mercado da esquina/);
+  assert.match(lista(), /Mercado da esquina/);
   const q = x.d.querySelector('#tx-q');
   q.value = 'mercado';
   q.dispatchEvent(new x.w.Event('input', { bubbles: true }));
-  assert.match(x.view(), /Mercado da esquina/);
-  assert.doesNotMatch(x.view(), /Aluguel/);
+  assert.match(lista(), /Mercado da esquina/);
+  assert.doesNotMatch(lista(), /Aluguel/);
   assert.deepEqual(x.errors, []);
 });
 
