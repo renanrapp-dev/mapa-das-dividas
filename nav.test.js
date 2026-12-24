@@ -55,7 +55,7 @@ async function load(extra) {
 test('início sem backup na entrada, com ações rápidas e resumo tocável', async () => {
   const x = await load();
   assert.doesNotMatch(x.view(), /Fazer backup agora/);
-  assert.match(x.view(), /Entrou no mês/);
+  assert.match(x.view(), /Sobra no dia 10/);
   x.click(x.byText('.quick button', 'Recebimentos'));
   assert.match(x.view(), /Já caiu|Nenhum recebimento/);
   x.click(x.d.querySelector('[data-a="rcb-back"]'));
@@ -63,13 +63,14 @@ test('início sem backup na entrada, com ações rápidas e resumo tocável', as
   assert.deepEqual(x.errors, []);
 });
 
-test('categoria do donut leva a Gastos filtrado; busca filtra', async () => {
+test('vencimento mini leva a Gastos; filtro e busca funcionam', async () => {
   const x = await load();
-  const lg = x.byText('.lgbtn', 'Moradia');
-  assert.ok(lg, 'legenda tocável');
+  const lg = x.byText('.vencmini', 'Sobra no dia 10');
+  assert.ok(lg, 'mini vencimento tocável');
   x.click(lg);
   assert.match(x.view(), /Seus dois vencimentos/);
   const lista = () => [...x.d.querySelectorAll('details.flat')].find(e => e.textContent.includes('Todos os lançamentos')).textContent;
+  x.click(x.byText('.catfilter .chip', 'Moradia'));
   assert.match(lista(), /Aluguel/);
   assert.doesNotMatch(lista(), /Mercado da esquina/);
   const chip = x.byText('.catfilter .chip', 'Moradia');

@@ -315,7 +315,26 @@ function viewInicio(){
     '<button class="tile" data-a="tab" data-v="dividas"><small>Parcelas do mês</small><b class="num">'+M(c.parc)+'</b></button></div>';
   return topbar(saud,'<button class="icon-btn" data-a="gear" aria-label="Ajustes">'+ic('gear')+'</button>')+
     '<p class="small muted" style="margin:-8px 0 14px">'+cap(WD[now.getDay()])+', '+now.getDate()+' de '+MS[now.getMonth()]+' · seu dinheiro em um olhar</p>'+
-    hero+quick+resumo+diariasHTML()+prox+venc+fluxoHTML()+don;
+    hero+vencMiniHTML()+quick+diariasHTML()+prox;
+}
+function vencMiniHTML(){
+  var ym=curYM();
+  function bucket(dia){return dia<=10?10:(dia<=20?20:10)}
+  var B={10:{entra:0,contas:0},20:{entra:0,contas:0}};
+  state.tx.forEach(function(t){
+    if(t.exemplo||!(t.mes===ym||(t.rec&&t.mes<ym&&(!t.meses||mDiff(t.mes,ym)<t.meses))))return;
+    var b=bucket(effDay(t,ym));
+    if(t.tipo==='receita')B[b].entra+=cts(t.valor);else B[b].contas+=cts(t.valor);
+  });
+  diaDebts().forEach(function(d){if(!d.exemplo)B[bucket(d.dia||1)].contas+=cts(d.parcela)});
+  if(!B[10].entra&&!B[20].entra&&!B[10].contas&&!B[20].contas)return '';
+  var s10=B[10].entra-B[10].contas,s20=B[20].entra+s10-B[20].contas;
+  function mini(dia,sobra){
+    return '<button class="tile vencmini" data-a="tab" data-v="gastos"><span class="vm-date">'+dia+'</span>'+
+     '<small>'+(sobra<0?'Falta no dia ':'Sobra no dia ')+dia+'</small>'+
+     '<b class="num" style="color:var(--'+(sobra<0?'bad':'ok')+')">'+M(Math.abs(sobra))+'</b></button>';
+  }
+  return '<div class="tiles2">'+mini(10,s10)+mini(20,s20)+'</div>';
 }
 function donutHTML(segs,total){
   var R=52,C=2*Math.PI*R,off=0;

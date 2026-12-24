@@ -304,3 +304,10 @@ h1{font-size:28px}
 .nav{background:color-mix(in srgb,var(--surface) 82%,transparent);backdrop-filter:blur(18px) saturate(1.4);border-top-color:transparent;box-shadow:0 -8px 30px rgba(16,24,40,.08)}
 .nav button[aria-current=page]{background:var(--accent-soft)}
 .nav .fab{background:linear-gradient(135deg,#2E63FF,#123a9e);box-shadow:0 12px 26px rgba(36,87,245,.45)}
+
+/* Início minimal */
+.tiles2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+.vencmini{text-align:left;display:flex;flex-direction:column;gap:2px;padding:16px;position:relative}
+.vencmini .vm-date{position:absolute;top:12px;right:12px;width:34px;height:34px;border-radius:11px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font:800 15px var(--fd)}
+.vencmini small{color:var(--muted);font-size:12px}
+.vencmini b{font:700 22px var(--fd)}
