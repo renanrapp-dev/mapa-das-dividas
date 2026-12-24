@@ -212,3 +212,16 @@ details.flat[open]{padding-bottom:16px}details.flat>*+*:not(summary){margin-top:
 .herostats b{font:700 19px var(--fd)}
 .nav{background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .nav button[aria-current=page] .ic{stroke-width:2.3}
+
+/* Parceladas premium */
+.pdebt{border:1px solid var(--line);border-radius:18px;padding:14px;margin-top:10px;display:flex;flex-direction:column;gap:10px;cursor:pointer;background:var(--surface)}
+.pdebt:active{transform:scale(.995)}
+.pd-top{display:flex;align-items:center;gap:12px;min-width:0}
+.pd-ini{width:46px;height:46px;border-radius:15px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font:700 16px var(--fd);flex:none}
+.pd-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.pd-main b{font-weight:700;overflow-wrap:anywhere}
+.pd-val{text-align:right;flex:none}
+.pd-val b{display:block;font:700 19px var(--fd)}
+.pd-val small{color:var(--muted);font-size:11px}
+.pd-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.pd-foot b{color:var(--fg)}
