@@ -328,7 +328,9 @@ function viewMais(){
    'Nada sai daqui, nada de assinatura, nada de banco conectado.</p></section>'+
    '<section class="card"><h2>Backup</h2><p class="small muted" style="margin:6px 0 14px">'+
    'Baixa uma cópia dos seus dados em arquivo, para guardar onde quiser.</p>'+
-   '<button class="btn block" data-a="backup">Baixar backup</button></section>'+
+   '<button class="btn primary block" data-a="backup">Baixar backup agora</button>'+
+   '<button class="btn block" style="margin-top:10px" data-a="restore">Restaurar de um backup</button>'+
+   '<input type="file" id="restore-file" accept="application/json,.json" hidden></section>'+
    '<section class="card"><h2>A ideia</h2><p class="small muted" style="margin-top:6px">'+
    'Sua vida financeira tem dois respiros por mês: dia 10 e dia 20. '+
    'O Respira mostra só isso, sem poluição — quanto entra, o que vence e quanto sobra.</p></section>';
@@ -431,6 +433,7 @@ var A={
     state.debts=state.debts.filter(function(x){return x.id!==ui.sheet.id});
     demo=false;save();closeSheet();render();toast('Dívida apagada');
   },
+  restore:function(){document.getElementById('restore-file').click()},
   backup:function(){
     var blob=new Blob([JSON.stringify(state,null,1)],{type:'application/json'});
     var a=document.createElement('a');a.href=URL.createObjectURL(blob);
@@ -442,6 +445,17 @@ document.addEventListener('click',function(e){
   var fn=A[t.dataset.a];if(fn)fn(t,e);
 });
 document.addEventListener('change',function(e){
+  if(e.target.id==='restore-file'&&e.target.files&&e.target.files[0]){
+    var file=e.target.files[0],reader=new FileReader();
+    reader.onload=function(){
+      try{
+        var data=JSON.parse(reader.result);
+        if(!data||!Array.isArray(data.debts)||!Array.isArray(data.tx))throw new Error('formato');
+        state=data;demo=false;save();render();toast('Backup restaurado. Seus dados voltaram.');
+      }catch(err){toast('Esse arquivo não parece um backup do Respira. Nada foi alterado.')}
+    };
+    reader.readAsText(file);return;
+  }
   if(e.target.dataset&&e.target.dataset.f==='verba'){
     state.verba=money(e.target.value);demo=false;save();render();
   }
