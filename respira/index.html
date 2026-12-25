@@ -537,6 +537,20 @@ function viewMes(){
       '<b class="num">− '+M(cts(d.parcela))+'</b></div>'}).join('')
      :(parceladasTx.length?'':'<p class="small muted" style="margin-top:8px">Nenhuma parcela neste mês.</p>'))+
    '<button class="btn block" style="margin-top:12px" data-a="tab" data-v="dividas">Ver dívidas negativadas →</button></section>';
+
+  /* todas as contas num lugar só */
+  var todas=state.tx.filter(function(t){return t.tipo==='despesa'})
+    .slice().sort(function(a,b){return (a.mes+'-'+a.dia)<(b.mes+'-'+b.dia)?-1:1});
+  h+='<section class="card"><h2>📋 Todas as contas</h2>'+
+   '<p class="small muted" style="margin:4px 0 8px">Tudo que você cadastrou, num lugar só.</p>'+
+   (todas.length?todas.map(function(t){
+     var tag=t.meses>0?'parcelado '+t.meses+'x · começa '+monthLabel(t.mes)
+       :(t.rec?'todo mês · dia '+t.dia:monthLabel(t.mes)+' · dia '+t.dia);
+     return '<div class="row" style="padding:11px 0;border-bottom:1px solid var(--line)">'+
+      '<span><b>'+esc(t.desc)+'</b><div class="small muted">'+tag+'</div></span>'+
+      '<span style="text-align:right"><b class="num">− '+M(cts(t.valor))+'</b><br>'+
+      '<button data-a="tx-del" data-id="'+esc(t.id)+'" style="background:none;border:0;color:var(--red);font:600 13px var(--fb);cursor:pointer;padding:4px">apagar</button></span></div>'}).join('')
+     :'<p class="small muted">Nenhuma conta cadastrada ainda.</p>')+'</section>';
   h+=grupo('Gastos do mês','🛒',gastos,sum(gastos,function(t){return cts(t.valor)}),'add-desp','+ Novo gasto');
   var futuros='';
   for(var i=1;i<=6;i++){
