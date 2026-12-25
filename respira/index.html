@@ -456,7 +456,8 @@ function viewMes(){
   var ym=ui.ym,B=vencimentos(ym);
   var txs=state.tx.filter(function(t){return (!t.exemplo||demo)&&occurs(t,ym)});
   var receitas=txs.filter(function(t){return t.tipo==='receita'});
-  var fixas=txs.filter(function(t){return t.tipo==='despesa'&&t.rec});
+  var fixas=txs.filter(function(t){return t.tipo==='despesa'&&t.rec&&!t.meses});
+  var parceladasTx=txs.filter(function(t){return t.tipo==='despesa'&&t.rec&&t.meses>0});
   var gastos=txs.filter(function(t){return t.tipo==='despesa'&&!t.rec});
   var off=diffYM(curYM(),ym);
   var parceladas=state.debts.filter(function(d){
@@ -518,7 +519,13 @@ function viewMes(){
   h+=grupo('Receitas','💵',receitas,sum(receitas,function(t){return cts(t.valor)}),'add-rec','+ Nova receita');
   h+=grupo('Contas fixas','🧾',fixas,sum(fixas,function(t){return cts(t.valor)}),'add-desp','+ Nova conta');
   h+='<section class="card"><div class="row"><h2>📄 Parceladas</h2>'+
-   '<b class="num" style="font:600 20px var(--fd)">'+M(sum(parceladas,function(d){return cts(d.parcela)}))+'</b></div>'+
+   '<b class="num" style="font:600 20px var(--fd)">'+M(sum(parceladas,function(d){return cts(d.parcela)})+sum(parceladasTx,function(t){return cts(t.valor)}))+'</b></div>'+
+   (parceladasTx.length?parceladasTx.map(function(t){
+     var feita=diffYM(t.mes,ym)+1;
+     return '<div class="row" style="padding:11px 0;border-bottom:1px solid var(--line)">'+
+      '<span><b>'+esc(t.desc)+'</b><div class="small muted">vence dia '+effDay(t,ym)+' · parcela '+feita+' de '+t.meses+'</div></span>'+
+      '<span style="text-align:right"><b class="num">− '+M(cts(t.valor))+'</b><br>'+
+      '<button data-a="tx-del" data-id="'+esc(t.id)+'" style="background:none;border:0;color:var(--red);font:600 13px var(--fb);cursor:pointer;padding:4px">apagar</button></span></div>'}).join(''):'')+
    (parceladas.length?parceladas.map(function(d){
      var rest=d.restantes!=null?Math.max(d.restantes-off,0):null;
      return '<div class="row" style="padding:11px 0;border-bottom:1px solid var(--line)">'+
@@ -526,7 +533,7 @@ function viewMes(){
       (rest!=null?' · faltam '+rest+(rest===1?' parcela':' parcelas'):'')+
       ' · saldo '+M(cts(d.saldo))+'</div></span>'+
       '<b class="num">− '+M(cts(d.parcela))+'</b></div>'}).join('')
-     :'<p class="small muted" style="margin-top:8px">Nenhuma parcela neste mês.</p>')+
+     :(parceladasTx.length?'':'<p class="small muted" style="margin-top:8px">Nenhuma parcela neste mês.</p>'))+
    '<button class="btn block" style="margin-top:12px" data-a="tab" data-v="dividas">Gerenciar nas Dívidas</button></section>';
   h+=grupo('Gastos do mês','🛒',gastos,sum(gastos,function(t){return cts(t.valor)}),'add-desp','+ Novo gasto');
   var futuros='';
