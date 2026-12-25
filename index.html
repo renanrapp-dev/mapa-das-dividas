@@ -235,6 +235,48 @@ function ring(pct){
 }
 
 /* ---------- funções práticas herdadas do Mapa ---------- */
+
+/* Sincronização automática: receita importada acompanha o Diárias sozinha.
+   Valor mudou, data mudou, juntou com outro pagamento: corrige sem duplicar. */
+function sincronizarDiarias(){
+  if(demo)return;
+  try{
+    var raw=localStorage.getItem('diarias.v1');if(!raw)return;
+    var D=JSON.parse(raw),m={};
+    (D.entries||[]).forEach(function(e){
+      if(!e.payDate)return;
+      var k=e.companyId+'|'+e.payDate;
+      if(!m[k])m[k]={key:k,companyId:e.companyId,payDate:e.payDate,total:0};
+      var tot=(e.base||0)+(e.avulso||0);
+      (e.lines||[]).forEach(function(l){var q=l.kind==='unit'?(l.qty||0):1,v=(l.value||0)*q;tot+=l.kind==='discount'?-v:v});
+      m[k].total+=tot;
+    });
+    var mudou=false,usadas={};
+    state.tx.forEach(function(t){
+      if(!t.dv||t.dv.indexOf('diarias:')!==0)return;
+      var chave=t.dv.slice(8),g=m[chave];
+      if(g&&!usadas[chave]){
+        usadas[chave]=true;
+        if(Math.round(t.valor*100)!==g.total){t.valor=g.total/100;mudou=true}
+        if(t.mes!==g.payDate.slice(0,7)||t.dia!==+g.payDate.slice(8,10)){
+          t.mes=g.payDate.slice(0,7);t.dia=+g.payDate.slice(8,10);mudou=true}
+        return;
+      }
+      /* chave sumiu: o pagamento mudou de data ou juntou com outro da mesma empresa */
+      var companyId=chave.split('|')[0];
+      var alvo=Object.keys(m).map(function(k){return m[k]})
+        .filter(function(x){return x.companyId===companyId&&!usadas[x.key]&&
+          !state.tx.some(function(o){return o!==t&&o.dv==='diarias:'+x.key})})[0];
+      if(alvo){
+        usadas[alvo.key]=true;
+        t.dv='diarias:'+alvo.key;t.valor=alvo.total/100;
+        t.mes=alvo.payDate.slice(0,7);t.dia=+alvo.payDate.slice(8,10);
+        mudou=true;
+      }
+    });
+    if(mudou)save();
+  }catch(e){}
+}
 function diariasGroups(){
   try{
     var raw=localStorage.getItem('diarias.v1');if(!raw)return[];
@@ -712,6 +754,7 @@ function render(){
   var gs=document.getElementById('grafico-scroll');
   if(gs)gs.scrollLeft=Math.max(6*64-110,0);
 }
+sincronizarDiarias();
 render();
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){})}
 </script>
