@@ -112,6 +112,19 @@ input,select{width:100%;min-height:52px;border:1px solid var(--line);border-radi
   background:var(--ink);color:var(--bg);padding:13px 18px;border-radius:16px;z-index:50;font-weight:600;box-shadow:var(--shadow)}
 .empty{text-align:center;padding:26px 10px}
 .empty .big-ic{font-size:40px}
+
+@keyframes entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:no-preference){
+  .app>*{animation:entra .35s ease both}
+  .app>*:nth-child(2){animation-delay:.04s}
+  .app>*:nth-child(3){animation-delay:.08s}
+  .app>*:nth-child(4){animation-delay:.12s}
+  .app>*:nth-child(n+5){animation-delay:.16s}
+  button{transition:transform .15s ease,background .2s ease}
+  button:active{transform:scale(.98)}
+  .bar i{transition:width .6s ease}
+}
+html{scroll-behavior:smooth}
 </style>
 </head>
 <body>
@@ -793,7 +806,11 @@ document.addEventListener('change',function(e){
   }
 });
 var NAV=[['hoje','Hoje','🌿'],['venc','Meu mês','📅'],['add','','＋'],['dividas','Dívidas','🎯'],['mais','Mais','•••']];
+var ultimaAba=null;
 function render(){
+  var y=window.scrollY||0;
+  var gsAntes=document.getElementById('grafico-scroll');
+  var gx=gsAntes?gsAntes.scrollLeft:null;
   var v=ui.tab==='venc'?viewMes():(ui.tab==='dividas'?viewDividas():(ui.tab==='mais'?viewMais():viewHoje()));
   document.getElementById('app').innerHTML=v;
   document.getElementById('nav').innerHTML=NAV.map(function(n){
@@ -801,9 +818,10 @@ function render(){
     return '<button data-a="tab" data-v="'+n[0]+'" aria-current="'+(ui.tab===n[0]?'page':'false')+'">'+
      '<span aria-hidden="true" style="font-size:19px">'+n[2]+'</span>'+n[1]+'</button>';
   }).join('');
-  window.scrollTo(0,0);
+  if(ui.tab!==ultimaAba){window.scrollTo(0,0);ultimaAba=ui.tab}
+  else window.scrollTo(0,y);
   var gs=document.getElementById('grafico-scroll');
-  if(gs)gs.scrollLeft=Math.max(6*64-110,0);
+  if(gs)gs.scrollLeft=gx!=null?gx:Math.max(6*64-110,0);
 }
 sincronizarDiarias();
 render();
