@@ -3,21 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0B3D2E">
+<meta name="theme-color" content="#141E30">
 <title>Respira — suas contas, sem sufoco</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
+/* Slate + ciano: grafite azulado, cartões arredondados, neon suave */
 :root{
-  --bg:#F4F1E8;--paper:#FFFDF7;--ink:#14231C;--muted:#68766E;--line:#E4DECF;
-  --green:#0B3D2E;--green2:#14634B;--mint:#BFE3D0;--gold:#D9A441;--red:#B3402A;--redsoft:#F7E0D8;
-  --shadow:0 18px 44px rgba(20,35,28,.10);--r:26px;
-  --fd:"Fraunces",Georgia,serif;--fb:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --bg:#141E30;--paper:#1E2A42;--ink:#EDF7FA;--muted:#93A7BC;--line:#2C3D5C;
+  --green:#12E6D8;--green2:#0BB8AD;--mint:#173A4A;--gold:#12E6D8;--red:#FF7A90;--redsoft:#3A2436;
+  --shadow:0 18px 44px rgba(0,0,0,.4);--r:26px;
+  --fd:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--fb:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
 }
-@media(prefers-color-scheme:dark){:root{
-  --bg:#0C1511;--paper:#14211B;--ink:#EDF3EE;--muted:#9DB0A4;--line:#26362D;
-  --green:#BFE3D0;--green2:#7FC7A4;--mint:#1D3A2E;--gold:#E3B95C;--red:#FF9B85;--redsoft:#3A241E;
-  --shadow:0 18px 44px rgba(0,0,0,.35)}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:radial-gradient(130% 55% at 50% -8%,var(--mint) 0%,transparent 55%),var(--bg);
   color:var(--ink);font:400 15px/1.5 var(--fb);overflow-x:hidden}
@@ -291,6 +288,28 @@ function viewHoje(){
   h+='<div class="quick">'+
     [['add-desp','🧾','Gasto'],['add-rec','💵','Receita'],['debt-add','📄','Dívida'],['tab-dividas','🎯','Plano']]
     .map(function(q){return '<button data-a="'+q[0]+'"><span class="ic" aria-hidden="true">'+q[1]+'</span>'+q[2]+'</button>'}).join('')+'</div>';
+
+  /* gráfico: contas conhecidas dos próximos 6 meses */
+  var serie=[];for(var gi=0;gi<6;gi++){var gym=addYM(curYM(),gi),gB=vencimentos(gym);
+    serie.push({ym:gym,v:gB[10].contas+gB[20].contas})}
+  var gmax=Math.max.apply(null,serie.map(function(x){return x.v}).concat([1]));
+  var pts=serie.map(function(x,i){return (i*56+10)+','+(86-x.v/gmax*72)}).join(' ');
+  h+='<section class="card"><div class="row"><h2>Contas dos próximos meses</h2>'+
+   '<b class="num" style="color:var(--green)">'+M(serie[0].v)+'</b></div>'+
+   '<svg viewBox="0 0 300 96" style="width:100%;height:auto;margin-top:10px" role="img" aria-label="Gráfico das contas dos próximos 6 meses">'+
+   '<polygon points="10,92 '+pts+' 290,92" fill="rgba(18,230,216,.16)"/>'+
+   '<polyline points="'+pts+'" fill="none" stroke="#12E6D8" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>'+
+   serie.map(function(x,i){return '<circle cx="'+(i*56+10)+'" cy="'+(86-x.v/gmax*72)+'" r="4.5" fill="#141E30" stroke="#12E6D8" stroke-width="3"/>'}).join('')+
+   '</svg><div class="row small muted">'+serie.map(function(x){
+     return '<span>'+MESES[+x.ym.split('-')[1]-1].slice(0,3)+'</span>'}).join('')+'</div></section>';
+  var movs=state.tx.filter(function(t){return (!t.exemplo||demo)&&occurs(t,curYM())})
+    .sort(function(a,b){return effDay(b,curYM())-effDay(a,curYM())}).slice(0,4);
+  if(movs.length)h+='<section class="card"><h2>Últimas movimentações</h2>'+
+   movs.map(function(t){var rec=t.tipo==='receita';
+     return '<div class="row" style="padding:11px 0;border-bottom:1px solid var(--line)">'+
+      '<span style="display:flex;gap:12px;align-items:center"><span class="ini '+(rec?'ok':'')+'" aria-hidden="true">'+(rec?'↑':'↓')+'</span>'+
+      '<span><b>'+esc(t.desc)+'</b><div class="small muted">dia '+effDay(t,curYM())+'</div></span></span>'+
+      '<b class="num '+(rec?'pos':'')+'">'+(rec?'+':'−')+M(cts(t.valor))+'</b></div>'}).join('')+'</section>';
   var dg=demo?[]:diariasGroups();
   if(dg.length)h+='<section class="card"><div class="eyebrow">Vindo do Diárias</div>'+
    dg.slice(0,3).map(function(g){return '<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line)">'+
