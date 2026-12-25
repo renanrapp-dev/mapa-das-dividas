@@ -249,11 +249,13 @@ function diariasGroups(){
       (e.lines||[]).forEach(function(l){var q=l.kind==='unit'?(l.qty||0):1,v=(l.value||0)*q;tot+=l.kind==='discount'?-v:v});
       m[k].total+=tot;m[k].days++;
     });
-    var ym=curYM(),prev=addYM(ym,-1);
+    var ym=curYM();
+    var confirmados=D.confirmed||{},recebidos=D.received||{};
     return Object.keys(m).map(function(k){var g=m[k];g.nome=(comps[g.companyId]||{}).name||'Diárias';
       g.importado=state.tx.some(function(t){return t.dv==='diarias:'+g.key});
+      g.recebido=confirmados[g.key]===g.total||(recebidos[g.key]||0)>=g.total;
       return g})
-      .filter(function(g){return g.total>0&&g.payDate.slice(0,7)>=prev&&!g.importado})
+      .filter(function(g){return g.total>0&&g.payDate.slice(0,7)>=ym&&!g.importado&&!g.recebido})
       .sort(function(a,b){return a.payDate<b.payDate?-1:1});
   }catch(e){return[]}
 }
