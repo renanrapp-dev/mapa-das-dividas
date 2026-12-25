@@ -238,73 +238,122 @@ function ring(pct){
 
 /* Sincronização automática: receita importada acompanha o Diárias sozinha.
    Valor mudou, data mudou, juntou com outro pagamento: corrige sem duplicar. */
+function diariasDados(){
+  var raw=localStorage.getItem('diarias.v1');if(!raw)return null;
+  var D=JSON.parse(raw),comps={},m={},ordem=[];
+  (D.companies||[]).forEach(function(c){comps[c.id]=c});
+  (D.entries||[]).forEach(function(e){
+    if(!e.payDate)return;
+    var k=e.companyId+'|'+e.payDate;
+    if(!m[k]){m[k]={key:k,companyId:e.companyId,payDate:e.payDate,total:0,days:0,ids:[]};ordem.push(m[k])}
+    var tot=(e.base||0)+(e.avulso||0);
+    (e.lines||[]).forEach(function(l){var q=l.kind==='unit'?(l.qty||0):1,v=(l.value||0)*q;tot+=l.kind==='discount'?-v:v});
+    m[k].total+=tot;m[k].days++;if(e.id)m[k].ids.push(e.id);
+  });
+  ordem.forEach(function(g){g.nome=(comps[g.companyId]||{}).name||'Diárias'});
+  ordem.sort(function(a,b){return a.payDate<b.payDate?-1:(a.payDate>b.payDate?1:0)});
+  return {D:D,grupos:ordem,porChave:m,totalEntradas:(D.entries||[]).length};
+}
 function sincronizarDiarias(){
-  if(demo)return;
+  if(demo)return false;
   try{
-    var raw=localStorage.getItem('diarias.v1');if(!raw)return;
-    var D=JSON.parse(raw),m={};
-    (D.entries||[]).forEach(function(e){
-      if(!e.payDate)return;
-      var k=e.companyId+'|'+e.payDate;
-      if(!m[k])m[k]={key:k,companyId:e.companyId,payDate:e.payDate,total:0};
-      var tot=(e.base||0)+(e.avulso||0);
-      (e.lines||[]).forEach(function(l){var q=l.kind==='unit'?(l.qty||0):1,v=(l.value||0)*q;tot+=l.kind==='discount'?-v:v});
-      m[k].total+=tot;
+    var dados=diariasDados();if(!dados)return false;
+    var grupos=dados.grupos,porChave=dados.porChave;
+    var importadas=state.tx.filter(function(t){return t.dv&&t.dv.indexOf('diarias:')===0});
+    if(!importadas.length)return false;
+    /* Diárias vazio não apaga receita nenhuma: pode ser limpeza lá, não cancelamento */
+    if(!dados.totalEntradas)return false;
+    var mudou=false;
+    function aplicar(t,g){
+      var desc='Diárias · '+g.nome;
+      if(t.desc!==desc){t.desc=desc;mudou=true}
+      if(Math.round(t.valor*100)!==g.total){t.valor=g.total/100;mudou=true}
+      if(t.mes!==g.payDate.slice(0,7)||t.dia!==+g.payDate.slice(8,10)){
+        t.mes=g.payDate.slice(0,7);t.dia=+g.payDate.slice(8,10);mudou=true}
+      if(t.dv!=='diarias:'+g.key){t.dv='diarias:'+g.key;mudou=true}
+      if(JSON.stringify(t.dvIds||[])!==JSON.stringify(g.ids)){t.dvIds=g.ids.slice();mudou=true}
+    }
+    /* cada grupo pertence a uma receita: quem tem os lançamentos (dvIds) manda;
+       receita antiga sem dvIds casa pela chave empresa|data */
+    var dono={},gruposDe={};
+    grupos.forEach(function(g){
+      var melhor=null,melhorNota=0;
+      importadas.forEach(function(t){
+        var nota=0;
+        if(t.dvIds&&t.dvIds.length)nota=g.ids.filter(function(id){return t.dvIds.indexOf(id)>=0}).length*10;
+        else if(t.dv==='diarias:'+g.key)nota=1;
+        if(nota>melhorNota){melhorNota=nota;melhor=t}
+      });
+      if(melhor){dono[g.key]=melhor;(gruposDe[melhor.id]=gruposDe[melhor.id]||[]).push(g)}
     });
-    var mudou=false,usadas={};
-    state.tx.forEach(function(t){
-      if(!t.dv||t.dv.indexOf('diarias:')!==0)return;
-      var chave=t.dv.slice(8),g=m[chave];
-      if(g&&!usadas[chave]){
-        usadas[chave]=true;
-        if(Math.round(t.valor*100)!==g.total){t.valor=g.total/100;mudou=true}
-        if(t.mes!==g.payDate.slice(0,7)||t.dia!==+g.payDate.slice(8,10)){
-          t.mes=g.payDate.slice(0,7);t.dia=+g.payDate.slice(8,10);mudou=true}
+    var remover={},criar=[];
+    importadas.forEach(function(t){
+      var meus=gruposDe[t.id]||[];
+      if(meus.length){
+        /* pagamento dividido em duas datas: a receita segue a primeira e nasce outra para o resto */
+        aplicar(t,meus[0]);
+        if(meus[0].total<=0)remover[t.id]=true;
+        meus.slice(1).forEach(function(g){
+          if(g.total<=0)return;
+          var nova=JSON.parse(JSON.stringify(t));nova.id=uid();aplicar(nova,g);criar.push(nova);mudou=true;
+        });
         return;
       }
-      /* chave sumiu: o pagamento mudou de data ou juntou com outro da mesma empresa */
-      var companyId=chave.split('|')[0];
-      var alvo=Object.keys(m).map(function(k){return m[k]})
-        .filter(function(x){return x.companyId===companyId&&!usadas[x.key]&&
-          !state.tx.some(function(o){return o!==t&&o.dv==='diarias:'+x.key})})[0];
-      if(alvo){
-        usadas[alvo.key]=true;
-        t.dv='diarias:'+alvo.key;t.valor=alvo.total/100;
-        t.mes=alvo.payDate.slice(0,7);t.dia=+alvo.payDate.slice(8,10);
-        mudou=true;
+      /* sem grupo: juntou com outro já importado, foi apagado no Diárias,
+         ou é receita antiga cuja data mudou */
+      var chave=t.dv.slice(8),companyId=chave.split('|')[0];
+      var temIds=t.dvIds&&t.dvIds.length;
+      var livres=grupos.filter(function(g){return g.companyId===companyId&&!dono[g.key]&&g.total>0});
+      var reivindicado=grupos.some(function(g){return g.companyId===companyId&&dono[g.key]});
+      var hoje=new Date(),hojeISO=hoje.getFullYear()+'-'+pad(hoje.getMonth()+1)+'-'+pad(hoje.getDate());
+      var dataTx=t.mes+'-'+pad(t.dia||1);
+      if(temIds){
+        var idsVivos=grupos.some(function(g){return g.ids.some(function(id){return t.dvIds.indexOf(id)>=0})});
+        /* juntou num grupo de outra receita: remove a sobra.
+           Lançamentos apagados de pagamento já vencido: mantém o histórico. */
+        if(idsVivos||dataTx>=hojeISO){remover[t.id]=true;mudou=true}
+        return;
       }
+      /* receita antiga sem dvIds: valor igual num grupo livre = só a data mudou */
+      var mesmoValor=livres.filter(function(g){return g.total===Math.round(t.valor*100)})[0];
+      if(mesmoValor){dono[mesmoValor.key]=t;aplicar(t,mesmoValor);return}
+      if(reivindicado){
+        /* juntou num pagamento que já tinha receita: esta é a sobra duplicada */
+        remover[t.id]=true;mudou=true;return;
+      }
+      if(livres.length===1&&!(dataTx<hojeISO&&livres[0].payDate>hojeISO)){
+        /* único grupo livre da empresa: data e valor mudaram juntos */
+        dono[livres[0].key]=t;aplicar(t,livres[0]);return;
+      }
+      /* empresa sem nenhum grupo: mantém a receita, não apaga dinheiro no escuro */
     });
+    if(Object.keys(remover).length){
+      state.tx=state.tx.filter(function(t){return !remover[t.id]});mudou=true;
+    }
+    criar.forEach(function(t){state.tx.push(t)});
     if(mudou)save();
-  }catch(e){}
+    return mudou;
+  }catch(e){return false}
 }
 function diariasGroups(){
   try{
-    var raw=localStorage.getItem('diarias.v1');if(!raw)return[];
-    var D=JSON.parse(raw),comps={};
-    (D.companies||[]).forEach(function(c){comps[c.id]=c});
-    var m={};
-    (D.entries||[]).forEach(function(e){
-      if(!e.payDate)return;
-      var k=e.companyId+'|'+e.payDate;
-      if(!m[k])m[k]={key:k,companyId:e.companyId,payDate:e.payDate,total:0,days:0};
-      var tot=(e.base||0)+(e.avulso||0);
-      (e.lines||[]).forEach(function(l){var q=l.kind==='unit'?(l.qty||0):1,v=(l.value||0)*q;tot+=l.kind==='discount'?-v:v});
-      m[k].total+=tot;m[k].days++;
-    });
-    var ym=curYM();
-    var confirmados=D.confirmed||{},recebidos=D.received||{};
-    return Object.keys(m).map(function(k){var g=m[k];g.nome=(comps[g.companyId]||{}).name||'Diárias';
+    var dados=diariasDados();if(!dados)return[];
+    var ym=curYM(),confirmados=dados.D.confirmed||{},recebidos=dados.D.received||{};
+    var chaves={};dados.grupos.forEach(function(g){chaves[g.key]=true});
+    return dados.grupos.map(function(g){
       g.txImportada=state.tx.filter(function(t){return t.dv==='diarias:'+g.key})[0];
       g.importado=!!g.txImportada;
       if(!g.importado){
+        /* só oferece "atualizar" de receita órfã, nunca rouba receita de outro pagamento válido */
+        var hj=new Date(),hojeISO=hj.getFullYear()+'-'+pad(hj.getMonth()+1)+'-'+pad(hj.getDate());
         var antiga=state.tx.filter(function(t){
-          return t.dv&&t.dv.indexOf('diarias:'+g.companyId+'|')===0})[0];
-        if(antiga&&antiga.dv!=='diarias:'+g.key)g.atualizar=antiga;
+          return t.dv&&t.dv.indexOf('diarias:'+g.companyId+'|')===0&&!chaves[t.dv.slice(8)]
+            &&(t.mes+'-'+pad(t.dia||1))>=hojeISO})[0];
+        if(antiga)g.atualizar=antiga;
       }
       g.recebido=confirmados[g.key]===g.total||(recebidos[g.key]||0)>=g.total;
       return g})
-      .filter(function(g){return g.total>0&&g.payDate.slice(0,7)>=ym&&!g.recebido&&(!g.importado||g.atualizar)})
-      .sort(function(a,b){return a.payDate<b.payDate?-1:1});
+      .filter(function(g){return g.total>0&&g.payDate.slice(0,7)>=ym&&!g.recebido&&(!g.importado||g.atualizar)});
   }catch(e){return[]}
 }
 function categoriasMes(){
@@ -620,12 +669,12 @@ var A={
       g.atualizar.valor=g.total/100;
       g.atualizar.mes=g.payDate.slice(0,7);
       g.atualizar.dia=+g.payDate.slice(8,10);
-      g.atualizar.dv='diarias:'+g.key;
+      g.atualizar.dv='diarias:'+g.key;g.atualizar.dvIds=(g.ids||[]).slice();
       demo=false;save();render();toast('Receita atualizada para '+g.payDate.split('-').reverse().join('/'));
       return;
     }
     state.tx.push({id:uid(),tipo:'receita',desc:'Diárias · '+g.nome,valor:g.total/100,cat:'Renda extra',
-      mes:g.payDate.slice(0,7),dia:+g.payDate.slice(8,10),rec:false,meses:0,dv:'diarias:'+g.key,pg:{}});
+      mes:g.payDate.slice(0,7),dia:+g.payDate.slice(8,10),rec:false,meses:0,dv:'diarias:'+g.key,dvIds:(g.ids||[]).slice(),pg:{}});
     demo=false;save();render();toast('Receita importada: '+M(g.total));
   },
   relatorio:function(){
@@ -756,6 +805,9 @@ function render(){
 }
 sincronizarDiarias();
 render();
+document.addEventListener('visibilitychange',function(){
+  if(!document.hidden&&sincronizarDiarias())render();
+});
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){})}
 </script>
 </body>
