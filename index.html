@@ -252,10 +252,16 @@ function diariasGroups(){
     var ym=curYM();
     var confirmados=D.confirmed||{},recebidos=D.received||{};
     return Object.keys(m).map(function(k){var g=m[k];g.nome=(comps[g.companyId]||{}).name||'Diárias';
-      g.importado=state.tx.some(function(t){return t.dv==='diarias:'+g.key});
+      g.txImportada=state.tx.filter(function(t){return t.dv==='diarias:'+g.key})[0];
+      g.importado=!!g.txImportada;
+      if(!g.importado){
+        var antiga=state.tx.filter(function(t){
+          return t.dv&&t.dv.indexOf('diarias:'+g.companyId+'|')===0})[0];
+        if(antiga&&antiga.dv!=='diarias:'+g.key)g.atualizar=antiga;
+      }
       g.recebido=confirmados[g.key]===g.total||(recebidos[g.key]||0)>=g.total;
       return g})
-      .filter(function(g){return g.total>0&&g.payDate.slice(0,7)>=ym&&!g.importado&&!g.recebido})
+      .filter(function(g){return g.total>0&&g.payDate.slice(0,7)>=ym&&!g.recebido&&(!g.importado||g.atualizar)})
       .sort(function(a,b){return a.payDate<b.payDate?-1:1});
   }catch(e){return[]}
 }
@@ -327,7 +333,7 @@ function viewHoje(){
    dg.slice(0,3).map(function(g){return '<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line)">'+
     '<span><b>'+esc(g.nome)+'</b><div class="small muted">'+g.days+' dia(s) · recebe '+g.payDate.split('-').reverse().slice(0,2).join('/')+'</div></span>'+
     '<span style="text-align:right"><b class="num">'+M(g.total)+'</b><br>'+
-    '<button class="btn" style="min-height:40px;margin-top:4px" data-a="diarias-import" data-v="'+esc(g.key)+'">Importar</button></span></div>'}).join('')+
+    '<button class="btn" style="min-height:40px;margin-top:4px" data-a="diarias-import" data-v="'+esc(g.key)+'">'+(g.atualizar?'Atualizar data':'Importar')+'</button></span></div>'}).join('')+
    '<p class="small muted" style="margin-top:8px">Importar lança como receita no dia do pagamento, sem duplicar.</p></section>';
   if(at.length){
     h+='<section class="card"><div class="eyebrow">Nome limpo</div><h2 style="margin:4px 0 6px">'+
@@ -398,7 +404,7 @@ function viewMes(){
       '<span><b>'+esc(g.nome)+'</b><div class="small muted">'+g.days+' dia(s) trabalhado(s) · recebe '+
       g.payDate.split('-').reverse().slice(0,2).join('/')+'</div></span>'+
       '<span style="text-align:right"><b class="num">'+M(g.total)+'</b><br>'+
-      '<button class="btn" style="min-height:40px;margin-top:4px" data-a="diarias-import" data-v="'+esc(g.key)+'">Importar</button></span></div>'}).join('')+
+      '<button class="btn" style="min-height:40px;margin-top:4px" data-a="diarias-import" data-v="'+esc(g.key)+'">'+(g.atualizar?'Atualizar data':'Importar')+'</button></span></div>'}).join('')+
      '<p class="small muted" style="margin-top:8px">Importar lança como receita no dia do pagamento, sem duplicar. '+
      'Enquanto não importar, o valor já conta como garantido na cobertura acima.</p>'
     :'<p class="small muted" style="margin-top:8px">'+(demo?'Na prévia a sincronização fica desligada. No seu app, os pagamentos do Diárias aparecem aqui para importar com um toque.'
@@ -568,6 +574,14 @@ var A={
   'tx-del':function(t){state.tx=state.tx.filter(function(x){return x.id!==t.dataset.id});demo=false;save();render();toast('Lançamento apagado')},
   'diarias-import':function(t){
     var g=diariasGroups().filter(function(x){return x.key===t.dataset.v})[0];if(!g)return;
+    if(g.atualizar){
+      g.atualizar.valor=g.total/100;
+      g.atualizar.mes=g.payDate.slice(0,7);
+      g.atualizar.dia=+g.payDate.slice(8,10);
+      g.atualizar.dv='diarias:'+g.key;
+      demo=false;save();render();toast('Receita atualizada para '+g.payDate.split('-').reverse().join('/'));
+      return;
+    }
     state.tx.push({id:uid(),tipo:'receita',desc:'Diárias · '+g.nome,valor:g.total/100,cat:'Renda extra',
       mes:g.payDate.slice(0,7),dia:+g.payDate.slice(8,10),rec:false,meses:0,dv:'diarias:'+g.key,pg:{}});
     demo=false;save();render();toast('Receita importada: '+M(g.total));
