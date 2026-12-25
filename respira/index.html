@@ -179,8 +179,10 @@ try{
   else{state=seed();demo=true}
 }catch(e){state=seed();demo=true}
 function save(){if(demo)return;try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
-function toast(msg){var t=document.getElementById('toast');t.innerHTML='<div class="toast">'+esc(msg)+'</div>';
-  setTimeout(function(){t.innerHTML=''},2600)}
+var toastTimer=null;
+function toast(msg,acao){var t=document.getElementById('toast');
+  t.innerHTML='<div class="toast">'+esc(msg)+(acao?' <button data-a="toast-acao" style="background:none;border:0;color:var(--cyan);font:700 14px var(--fb);cursor:pointer;padding:2px 6px">'+esc(acao)+'</button>':'')+'</div>';
+  clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.innerHTML=''},acao?7000:2600)}
 
 /* ---------- contas do mês ---------- */
 function occurs(t,ym){
@@ -693,7 +695,16 @@ var A={
   grafico:function(t){ui.grafico=t.dataset.v;ui.ym=t.dataset.v;render()},
   'mes-atual':function(){ui.ym=curYM();ui.grafico=curYM();render()},
   estrategia:function(t){state.estrategia=t.dataset.v;save();render()},
-  'tx-del':function(t){state.tx=state.tx.filter(function(x){return x.id!==t.dataset.id});demo=false;save();render();toast('Lançamento apagado')},
+  'tx-del':function(t){
+    var apagado=state.tx.filter(function(x){return x.id===t.dataset.id})[0];
+    state.tx=state.tx.filter(function(x){return x.id!==t.dataset.id});
+    demo=false;save();render();
+    if(apagado){ui.ultimoApagado=apagado;toast('Apaguei “'+apagado.desc+'” ('+M(cts(apagado.valor))+')','Desfazer')}
+    else toast('Lançamento apagado');
+  },
+  'toast-acao':function(){
+    if(ui.ultimoApagado){state.tx.push(ui.ultimoApagado);ui.ultimoApagado=null;save();render();toast('Voltou!')}
+  },
   'diarias-import':function(t){
     var g=diariasGroups().filter(function(x){return x.key===t.dataset.v})[0];if(!g)return;
     if(g.atualizar){
