@@ -107,7 +107,7 @@ input,select{width:100%;min-height:52px;border:1px solid var(--line);border-radi
 .chips{display:flex;gap:8px}
 .chips button{flex:1 1 0;min-height:56px;border:1px solid var(--line);border-radius:18px;background:var(--paper);
   color:inherit;font:600 16px var(--fb);cursor:pointer}
-.chips button[aria-pressed=true]{background:var(--night);color:#F7F3E8;border-color:transparent}
+.chips button[aria-pressed=true]{background:linear-gradient(135deg,#12E6D8,#0FB8C9);color:#06222B;border-color:transparent;font-weight:800;box-shadow:0 6px 18px rgba(18,230,216,.35)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(104px + env(safe-area-inset-bottom,0px));
   background:var(--ink);color:var(--bg);padding:13px 18px;border-radius:16px;z-index:50;font-weight:600;box-shadow:var(--shadow)}
 .empty{text-align:center;padding:26px 10px}
@@ -459,7 +459,7 @@ function viewMes(){
   var txs=state.tx.filter(function(t){return (!t.exemplo||demo)&&occurs(t,ym)});
   var receitas=txs.filter(function(t){return t.tipo==='receita'});
   var fixas=txs.filter(function(t){return t.tipo==='despesa'&&t.rec&&!t.meses});
-  var parceladasTx=txs.filter(function(t){return t.tipo==='despesa'&&t.rec&&t.meses>0});
+  var parceladasTx=state.tx.filter(function(t){return t.tipo==='despesa'&&t.rec&&t.meses>0&&(occurs(t,ym)||t.mes>ym)});
   var gastos=txs.filter(function(t){return t.tipo==='despesa'&&!t.rec});
   var off=diffYM(curYM(),ym);
   var parceladas=state.debts.filter(function(d){
@@ -521,11 +521,11 @@ function viewMes(){
   h+=grupo('Receitas','💵',receitas,sum(receitas,function(t){return cts(t.valor)}),'add-rec','+ Nova receita');
   h+=grupo('Contas fixas','🧾',fixas,sum(fixas,function(t){return cts(t.valor)}),'add-desp','+ Nova conta');
   h+='<section class="card"><div class="row"><h2>📄 Parceladas</h2>'+
-   '<b class="num" style="font:600 20px var(--fd)">'+M(sum(parceladas,function(d){return cts(d.parcela)})+sum(parceladasTx,function(t){return cts(t.valor)}))+'</b></div>'+
+   '<b class="num" style="font:600 20px var(--fd)">'+M(sum(parceladas,function(d){return cts(d.parcela)})+sum(parceladasTx.filter(function(t){return occurs(t,ym)}),function(t){return cts(t.valor)}))+'</b></div>'+
    (parceladasTx.length?parceladasTx.map(function(t){
-     var feita=diffYM(t.mes,ym)+1;
+     var feita=diffYM(t.mes,ym)+1;var futura=t.mes>ym;
      return '<div class="row" style="padding:11px 0;border-bottom:1px solid var(--line)">'+
-      '<span><b>'+esc(t.desc)+'</b><div class="small muted">vence dia '+effDay(t,ym)+' · parcela '+feita+' de '+t.meses+'</div></span>'+
+      '<span><b>'+esc(t.desc)+'</b><div class="small muted">'+(futura?'começa em '+monthLabel(t.mes)+' · '+t.meses+' parcelas':'vence dia '+effDay(t,ym)+' · parcela '+feita+' de '+t.meses)+'</div></span>'+
       '<span style="text-align:right"><b class="num">− '+M(cts(t.valor))+'</b><br>'+
       '<button data-a="tx-del" data-id="'+esc(t.id)+'" style="background:none;border:0;color:var(--red);font:600 13px var(--fb);cursor:pointer;padding:4px">apagar</button></span></div>'}).join(''):'')+
    (parceladas.length?parceladas.map(function(d){
@@ -536,7 +536,7 @@ function viewMes(){
       ' · saldo '+M(cts(d.saldo))+'</div></span>'+
       '<b class="num">− '+M(cts(d.parcela))+'</b></div>'}).join('')
      :(parceladasTx.length?'':'<p class="small muted" style="margin-top:8px">Nenhuma parcela neste mês.</p>'))+
-   '<button class="btn block" style="margin-top:12px" data-a="tab" data-v="dividas">Gerenciar nas Dívidas</button></section>';
+   '<button class="btn block" style="margin-top:12px" data-a="tab" data-v="dividas">Ver dívidas negativadas →</button></section>';
   h+=grupo('Gastos do mês','🛒',gastos,sum(gastos,function(t){return cts(t.valor)}),'add-desp','+ Novo gasto');
   var futuros='';
   for(var i=1;i<=6;i++){
@@ -647,7 +647,7 @@ function renderTxSheet(){
   openSheet('<div class="seg"><button data-a="tx-tipo" data-v="despesa" aria-pressed="'+(x.tipo==='despesa')+'">Gasto</button>'+
    '<button data-a="tx-tipo" data-v="receita" aria-pressed="'+(x.tipo==='receita')+'">Receita</button></div>'+
    '<div class="amt num">'+nf.format(x.cents/100)+'</div>'+
-   '<div class="field"><input id="tx-desc" placeholder="O que foi? Ex.: mercado" autocomplete="off"></div>'+
+   '<div class="field"><input id="tx-desc" placeholder="O que foi? Ex.: mercado" autocomplete="off" value="'+esc(x.desc||'')+'"></div>'+
    (x.tipo==='despesa'?'<div class="field"><select id="tx-cat">'+CATS.map(function(c){
      return '<option'+(c===x.cat?' selected':'')+'>'+c+'</option>'}).join('')+'</select></div>':'')+
    '<div class="keys">'+keys.map(function(k){
@@ -753,7 +753,7 @@ var A={
     else x.cents=Math.min(999999999,x.cents*(v==='00'?100:10)+(+v));
     var a=document.querySelector('.amt');if(a)a.textContent=nf.format(x.cents/100);
   },
-  'tx-modo':function(t){ui.sheet.modo=t.dataset.v;renderTxSheet()},
+  'tx-modo':function(t){var x=ui.sheet;var d=document.getElementById('tx-desc');if(d)x.desc=d.value;var dt=document.getElementById('tx-data');if(dt)x.data=dt.value;var pa=document.getElementById('tx-parcelas');if(pa)x.parcelas=pa.value;x.modo=t.dataset.v;renderTxSheet()},
   'tx-save':function(){
     var x=ui.sheet;
     if(!(x.cents>0)){toast('Digite o valor para salvar.');return}
