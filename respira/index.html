@@ -277,33 +277,43 @@ function viewHoje(){
     :(pct>85?'Fecha no limite. Segura os extras até o dia 20.'
     :'Suas contas cabem no que entra. Respira.');
   var h='<p class="eyebrow">'+saud+' · '+monthLabel(ui.ym)+'</p><h1 style="margin:4px 0 16px">Respira.</h1>';
-  h+='<section class="hero"><div class="eyebrow">'+(neg?'Falta no mês':'Sobra no mês')+'</div>'+
+  h+='<section class="hero"><div class="eyebrow">'+(neg?'Ainda falta cobrir':'Mês coberto')+'</div>'+
     '<div class="big num">'+M(Math.abs(sobra))+'</div><p>'+frase+'</p>'+
     '<div class="breath">'+ring(pct)+'<div class="small"><b class="num">'+pf.format(pct)+'%</b> do que entra já tem destino<br>'+
     '<span style="opacity:.8">Entra '+M(entra)+' · contas '+M(contas)+'</span></div></div></section>';
   h+='<div class="duo">'+
     [10,20].map(function(d){
       var s=B[d].sobra;
-      return '<button data-a="tab" data-v="venc"><span class="date">'+d+'</span><small>'+(s<0?'Falta no dia ':'Sobra no dia ')+d+'</small>'+
-       '<b class="num '+(s<0?'neg':'pos')+'">'+M(Math.abs(s))+'</b><small>toca para ver as contas</small></button>';
+      return '<button data-a="tab" data-v="venc"><small>a pagar no dia '+d+'</small>'+
+       '<b class="num">'+M(B[d].contas)+'</b></button>';
     }).join('')+'</div>';
   h+='<div class="quick">'+
     [['add-desp','🧾','Gasto'],['add-rec','💵','Receita'],['debt-add','📄','Dívida'],['tab-dividas','🎯','Plano']]
     .map(function(q){return '<button data-a="'+q[0]+'"><span class="ic" aria-hidden="true">'+q[1]+'</span>'+q[2]+'</button>'}).join('')+'</div>';
 
-  /* gráfico: contas conhecidas dos próximos 6 meses */
-  var serie=[];for(var gi=0;gi<6;gi++){var gym=addYM(curYM(),gi),gB=vencimentos(gym);
-    serie.push({ym:gym,v:gB[10].contas+gB[20].contas})}
+
+  /* gráfico interativo: rola para o lado, 6 meses para trás e 12 para frente */
+  var serie=[];for(var gi=-6;gi<12;gi++){var gym=addYM(curYM(),gi),gB=vencimentos(gym);
+    serie.push({ym:gym,v:gB[10].contas+gB[20].contas,atual:gi===0})}
   var gmax=Math.max.apply(null,serie.map(function(x){return x.v}).concat([1]));
-  var pts=serie.map(function(x,i){return (i*56+10)+','+(86-x.v/gmax*72)}).join(' ');
-  h+='<section class="card"><div class="row"><h2>Contas dos próximos meses</h2>'+
-   '<b class="num" style="color:var(--green)">'+M(serie[0].v)+'</b></div>'+
-   '<svg viewBox="0 0 300 96" style="width:100%;height:auto;margin-top:10px" role="img" aria-label="Gráfico das contas dos próximos 6 meses">'+
-   '<polygon points="10,92 '+pts+' 290,92" fill="rgba(18,230,216,.16)"/>'+
+  var W=serie.length*64,H=110;
+  var pts=serie.map(function(x,i){return (i*64+32)+','+(92-x.v/gmax*76)}).join(' ');
+  var sel=serie.filter(function(x){return x.ym===(ui.grafico||curYM())})[0]||serie[6];
+  h+='<section class="card"><div class="row"><h2>Contas por mês</h2>'+
+   '<b class="num" style="color:var(--green)">'+M(sel.v)+'</b></div>'+
+   '<p class="small muted">'+monthLabel(sel.ym)+' · rola para o lado e toca num mês</p>'+
+   '<div id="grafico-scroll" style="overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin:6px -6px 0;padding:0 6px">'+
+   '<svg viewBox="0 0 '+W+' '+H+'" style="width:'+W+'px;height:auto;display:block" role="img" aria-label="Gráfico das contas por mês">'+
+   '<polygon points="32,104 '+pts+' '+(W-32)+',104" fill="rgba(18,230,216,.16)"/>'+
    '<polyline points="'+pts+'" fill="none" stroke="#12E6D8" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>'+
-   serie.map(function(x,i){return '<circle cx="'+(i*56+10)+'" cy="'+(86-x.v/gmax*72)+'" r="4.5" fill="#141E30" stroke="#12E6D8" stroke-width="3"/>'}).join('')+
-   '</svg><div class="row small muted">'+serie.map(function(x){
-     return '<span>'+MESES[+x.ym.split('-')[1]-1].slice(0,3)+'</span>'}).join('')+'</div></section>';
+   serie.map(function(x,i){
+     var cx=i*64+32,cy=92-x.v/gmax*76,on=x.ym===sel.ym;
+     return '<g data-a="grafico" data-v="'+x.ym+'" style="cursor:pointer">'+
+      '<rect x="'+(i*64)+'" y="0" width="64" height="'+H+'" fill="transparent"/>'+
+      '<circle cx="'+cx+'" cy="'+cy+'" r="'+(on?8:5)+'" fill="'+(on?'#12E6D8':'#141E30')+'" stroke="#12E6D8" stroke-width="3"/>'+
+      '<text x="'+cx+'" y="'+(H-2)+'" text-anchor="middle" font-size="12" font-weight="'+(x.atual?'700':'400')+'" fill="'+(x.atual?'#12E6D8':'#93A7BC')+'">'+
+      MESES[+x.ym.split('-')[1]-1].slice(0,3)+'</text></g>'}).join('')+
+   '</svg></div></section>';
   var movs=state.tx.filter(function(t){return (!t.exemplo||demo)&&occurs(t,curYM())})
     .sort(function(a,b){return effDay(b,curYM())-effDay(a,curYM())}).slice(0,4);
   if(movs.length)h+='<section class="card"><h2>Últimas movimentações</h2>'+
@@ -553,6 +563,7 @@ var A={
   perfil:function(t){ui.perfil=t.dataset.v;render()},
   'venc-nav':function(t){ui.ym=+t.dataset.v===0?curYM():addYM(ui.ym,+t.dataset.v);render()},
   'venc-month':function(t){ui.ym=t.dataset.v;render()},
+  grafico:function(t){ui.grafico=t.dataset.v;render()},
   estrategia:function(t){state.estrategia=t.dataset.v;save();render()},
   'tx-del':function(t){state.tx=state.tx.filter(function(x){return x.id!==t.dataset.id});demo=false;save();render();toast('Lançamento apagado')},
   'diarias-import':function(t){
@@ -684,6 +695,8 @@ function render(){
      '<span aria-hidden="true" style="font-size:19px">'+n[2]+'</span>'+n[1]+'</button>';
   }).join('');
   window.scrollTo(0,0);
+  var gs=document.getElementById('grafico-scroll');
+  if(gs)gs.scrollLeft=Math.max(6*64-110,0);
 }
 render();
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){})}
