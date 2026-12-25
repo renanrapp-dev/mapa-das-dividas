@@ -1,0 +1,18 @@
+{
+ "name": "Respira",
+ "short_name": "Respira",
+ "description": "Suas contas, sem sufoco. Dia 10 e dia 20, sem poluição.",
+ "start_url": ".",
+ "scope": ".",
+ "display": "standalone",
+ "background_color": "#F4F1E8",
+ "theme_color": "#0B3D2E",
+ "icons": [
+  {
+   "src": "icon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml",
+   "purpose": "any"
+  }
+ ]
+}
