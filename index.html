@@ -373,7 +373,8 @@ function viewHoje(){
   var frase=neg?'O mês está apertado. Vamos olhar os vencimentos com calma, um de cada vez.'
     :(pct>85?'Fecha no limite. Segura os extras até o dia 20.'
     :'Suas contas cabem no que entra. Respira.');
-  var h='<p class="eyebrow">'+saud+' · '+monthLabel(ui.ym)+'</p><h1 style="margin:4px 0 16px">Respira.</h1>';
+  var h='<p class="eyebrow">'+saud+' · '+monthLabel(ui.ym)+'</p><h1 style="margin:4px 0 16px">Respira.</h1>'+
+   (ui.ym!==curYM()?'<button class="btn block" style="margin-bottom:14px" data-a="mes-atual">↩ Voltar para '+monthLabel(curYM())+'</button>':'');
   h+='<section class="hero"><div class="eyebrow">'+(neg?'Ainda falta cobrir':'Mês coberto')+'</div>'+
     '<div class="big num">'+M(Math.abs(sobra))+'</div><p>'+frase+'</p>'+
     '<div class="breath">'+ring(pct)+'<div class="small"><b class="num">'+pf.format(pct)+'%</b> do que entra já tem destino<br>'+
@@ -660,7 +661,8 @@ var A={
   perfil:function(t){ui.perfil=t.dataset.v;render()},
   'venc-nav':function(t){ui.ym=+t.dataset.v===0?curYM():addYM(ui.ym,+t.dataset.v);render()},
   'venc-month':function(t){ui.ym=t.dataset.v;render()},
-  grafico:function(t){ui.grafico=t.dataset.v;render()},
+  grafico:function(t){ui.grafico=t.dataset.v;ui.ym=t.dataset.v;render()},
+  'mes-atual':function(){ui.ym=curYM();ui.grafico=curYM();render()},
   estrategia:function(t){state.estrategia=t.dataset.v;save();render()},
   'tx-del':function(t){state.tx=state.tx.filter(function(x){return x.id!==t.dataset.id});demo=false;save();render();toast('Lançamento apagado')},
   'diarias-import':function(t){
