@@ -643,8 +643,17 @@ function renderTxSheet(){
      return '<option'+(c===x.cat?' selected':'')+'>'+c+'</option>'}).join('')+'</select></div>':'')+
    '<div class="keys">'+keys.map(function(k){
      return '<button data-a="k" data-v="'+k+'" aria-label="'+(k==='b'?'Apagar dígito':k)+'">'+(k==='b'?'⌫':k)+'</button>'}).join('')+'</div>'+
-   '<label class="small" style="display:flex;gap:10px;align-items:center;margin-bottom:14px">'+
-   '<input type="checkbox" id="tx-rec" style="width:22px;height:22px;min-height:22px"> Repete todo mês</label>'+
+   '<div class="chips" style="margin-bottom:14px">'+
+   [['unico','Só este mês'],['parcelado','Parcelado'],['fixo','Todo mês']].map(function(m){
+     return '<button data-a="tx-modo" data-v="'+m[0]+'" aria-pressed="'+((x.modo||'unico')===m[0])+'">'+m[1]+'</button>'}).join('')+'</div>'+
+   ((x.modo||'unico')==='parcelado'
+     ?'<div style="display:grid;grid-template-columns:1.4fr 1fr;gap:10px">'+
+      '<div class="field"><label for="tx-data">Primeiro pagamento</label><input type="date" id="tx-data" value="'+(x.data||new Date().toISOString().slice(0,10))+'"></div>'+
+      '<div class="field"><label for="tx-parcelas">Parcelas</label><input id="tx-parcelas" inputmode="numeric" value="'+(x.parcelas||10)+'"></div></div>'+
+      '<p class="small muted" style="margin:-4px 0 14px">O app joga esse valor nos próximos meses, um por mês, até acabar.</p>'
+     :(x.modo==='fixo'
+       ?'<div class="field"><label for="tx-data">Começa em</label><input type="date" id="tx-data" value="'+(x.data||new Date().toISOString().slice(0,10))+'"></div>'
+       :''))+
    '<button class="btn primary block" data-a="tx-save">Salvar</button>');
 }
 function openDebt(d){
@@ -726,16 +735,20 @@ var A={
     else x.cents=Math.min(999999999,x.cents*(v==='00'?100:10)+(+v));
     var a=document.querySelector('.amt');if(a)a.textContent=nf.format(x.cents/100);
   },
+  'tx-modo':function(t){ui.sheet.modo=t.dataset.v;renderTxSheet()},
   'tx-save':function(){
     var x=ui.sheet;
     if(!(x.cents>0)){toast('Digite o valor para salvar.');return}
     var desc=(document.getElementById('tx-desc').value||'').trim();
     var catEl=document.getElementById('tx-cat');
-    var now=new Date();
+    var now=new Date(),modo=x.modo||'unico';
+    var dataEl=document.getElementById('tx-data');
+    var data=dataEl&&dataEl.value?dataEl.value:now.toISOString().slice(0,10);
+    var parcelas=modo==='parcelado'?Math.max(parseInt((document.getElementById('tx-parcelas')||{}).value,10)||1,1):0;
     state.tx.push({id:uid(),tipo:x.tipo,desc:desc||(x.tipo==='receita'?'Receita':(catEl?catEl.value:'Outros')),
       valor:x.cents/100,cat:x.tipo==='receita'?'Renda extra':(catEl?catEl.value:'Outros'),
-      mes:curYM(),dia:now.getDate(),rec:document.getElementById('tx-rec').checked,meses:0,dv:'',pg:{}});
-    demo=false;save();closeSheet();render();toast('Lançamento salvo');
+      mes:data.slice(0,7),dia:+data.slice(8,10),rec:modo!=='unico',meses:parcelas,dv:'',pg:{}});
+    demo=false;save();closeSheet();render();toast(parcelas>1?parcelas+' parcelas lançadas, uma por mês':'Lançamento salvo');
   },
   'd-situ':function(t){
     var d={nome:document.getElementById('d-nome').value,situ:t.dataset.v,
