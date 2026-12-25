@@ -107,6 +107,10 @@ input,select{width:100%;min-height:52px;border:1px solid var(--line);border-radi
 .keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
 .keys button{min-height:56px;border:1px solid var(--line);border-radius:16px;background:var(--paper);
   font:600 20px var(--fd);color:inherit;cursor:pointer}
+.chips{display:flex;gap:8px}
+.chips button{flex:1 1 0;min-height:56px;border:1px solid var(--line);border-radius:18px;background:var(--paper);
+  color:inherit;font:600 16px var(--fb);cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--night);color:#F7F3E8;border-color:transparent}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(104px + env(safe-area-inset-bottom,0px));
   background:var(--ink);color:var(--bg);padding:13px 18px;border-radius:16px;z-index:50;font-weight:600;box-shadow:var(--shadow)}
 .empty{text-align:center;padding:26px 10px}
@@ -159,7 +163,7 @@ function seed(){
 var state;
 try{
   var raw=localStorage.getItem(KEY);
-  if(raw){state=JSON.parse(raw);state.debts=state.debts||[];state.tx=state.tx||[]}
+  if(raw){state=JSON.parse(raw);state.debts=state.debts||[];state.tx=state.tx||[];state.esposa=state.esposa||{nome:'Inayane',debts:[],verba:''};state.esposa.debts=state.esposa.debts||[]}
   else{state=seed();demo=true}
 }catch(e){state=seed();demo=true}
 function save(){if(demo)return;try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
@@ -195,13 +199,15 @@ function vencimentos(ym){
   B[20].sobra=B[20].disp-B[20].contas;
   return B;
 }
-function atraso(){return state.debts.filter(function(d){return d.situ==='atraso'&&(!d.exemplo||demo)})}
-function dia(){return state.debts.filter(function(d){return d.situ!=='atraso'&&(!d.exemplo||demo)})}
+function perfilDebts(perfil){if((perfil||ui.perfil)==='esposa'){state.esposa=state.esposa||{nome:'Inayane',debts:[],verba:''};state.esposa.debts=state.esposa.debts||[];return state.esposa.debts}return state.debts}
+function perfilVerba(perfil){return (perfil||ui.perfil)==='esposa'?(state.esposa||{}).verba:state.verba}
+function atraso(perfil){return perfilDebts(perfil).filter(function(d){return d.situ==='atraso'&&(!d.exemplo||demo)})}
+function dia(perfil){return perfilDebts(perfil).filter(function(d){return d.situ!=='atraso'&&(!d.exemplo||demo)})}
 function quitarC(d){return cts(d.quit)>0?cts(d.quit):cts(d.saldo)}
-function plano(){
-  var at=atraso().slice().sort(function(a,b){
+function plano(perfil){
+  var at=atraso(perfil).slice().sort(function(a,b){
     return (quitarC(a)-quitarC(b))});
-  var verba=cts(state.verba),agora=cts(state.agora),saldo=agora,mes=0,ordem=[];
+  var verba=cts(perfilVerba(perfil)),agora=(perfil||ui.perfil)==='esposa'?0:cts(state.agora),saldo=agora,mes=0,ordem=[];
   at.forEach(function(d){
     var custo=quitarC(d);
     if(verba<=0&&saldo<custo){ordem.push({d:d,custo:custo,mes:null});return}
@@ -216,7 +222,7 @@ function nomeLimpo(meses){
 }
 
 /* ---------- telas ---------- */
-var ui={tab:'hoje',ym:curYM(),sheet:null};
+var ui={tab:'hoje',ym:curYM(),sheet:null,perfil:'renan'};
 function ring(pct){
   var C=2*Math.PI*18,off=C*(1-clamp(pct,0,100)/100);
   return '<svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle class="bg" cx="22" cy="22" r="18"/>'+
@@ -282,7 +288,11 @@ function viewVenc(){
 function ini(nome){return nome.trim().split(/\s+/).slice(0,2).map(function(w){return w[0]}).join('').toUpperCase()}
 function viewDividas(){
   var p=plano(),at=atraso(),di=dia();
-  var h='<p class="eyebrow">Sem sufoco, uma de cada vez</p><h1 style="margin:4px 0 16px">Dívidas</h1>';
+  var nomeEsposa=(state.esposa&&state.esposa.nome)||'Inayane';
+  var h='<p class="eyebrow">Sem sufoco, uma de cada vez</p><h1 style="margin:4px 0 16px">Dívidas</h1>'+
+   '<div class="chips" style="margin-bottom:14px" role="tablist" aria-label="Plano de quem">'+
+   '<button data-a="perfil" data-v="renan" aria-pressed="'+(ui.perfil==='renan')+'">Renan</button>'+
+   '<button data-a="perfil" data-v="esposa" aria-pressed="'+(ui.perfil==='esposa')+'">'+esc(nomeEsposa)+'</button></div>';
   if(at.length){
     h+='<section class="hero"><div class="eyebrow">Para limpar o nome</div><div class="big num">'+M(p.total)+'</div>'+
      '<p>Cobrado '+M(p.cobrado)+' · você economiza '+M(p.cobrado-p.total)+
@@ -300,7 +310,7 @@ function viewDividas(){
           '<span class="muted">'+(o.mes===null?'defina a verba mensal':(o.mes===0?'quitar agora':'quitar em '+nomeLimpo(o.mes)))+'</span></div>':'')+
         '</div>'}).join('')+
      '<div class="field" style="margin-top:16px"><label for="verba">Quanto dá para separar por mês para o plano?</label>'+
-     '<input id="verba" data-f="verba" inputmode="decimal" value="'+(state.verba||'')+'" placeholder="Ex.: 600"></div></section>';
+     '<input id="verba" data-f="verba" inputmode="decimal" value="'+(perfilVerba()||'')+'" placeholder="Ex.: 600"></div></section>';
   }
   if(di.length){
     h+='<section class="card"><h2>Parcelas em dia</h2><p class="small muted">Essas já entram sozinhas nos vencimentos do dia 10 e 20.</p>'+
@@ -317,7 +327,9 @@ function viewDividas(){
   }
   if(!at.length&&!di.length)
     h+='<section class="card empty"><div class="big-ic" aria-hidden="true">🌿</div><h2>Nenhuma dívida</h2>'+
-     '<p class="small muted">Se aparecer alguma, cadastra aqui e a gente monta o plano.</p></section>';
+     '<p class="small muted">'+(ui.perfil==='esposa'?'Plano zerado, pronto para preencher: cadastra as dívidas dela e a gente monta o plano.':'Se aparecer alguma, cadastra aqui e a gente monta o plano.')+'</p></section>';
+  if(ui.perfil==='esposa')h+='<section class="card"><div class="field" style="margin:0"><label for="esposa-nome">Nome dela na aba</label>'+
+   '<input id="esposa-nome" data-f="esposa-nome" value="'+esc(nomeEsposa)+'"></div></section>';
   h+='<button class="btn primary block" data-a="debt-add">Adicionar dívida</button>';
   return h;
 }
@@ -382,13 +394,15 @@ function money(v){var n=parseFloat(String(v||'').replace(/\./g,'').replace(',','
 /* ---------- ações ---------- */
 var A={
   tab:function(t){ui.tab=t.dataset.v;render()},
+  perfil:function(t){ui.perfil=t.dataset.v;render()},
+  perfil:function(t){ui.perfil=t.dataset.v;render()},
   'tab-dividas':function(){ui.tab='dividas';render()},
   add:function(){openTx('despesa')},
   'add-desp':function(){openTx('despesa')},
   'add-rec':function(){openTx('receita')},
   'debt-add':function(){openDebt(null)},
   'debt-open':function(t){
-    var d=state.debts.filter(function(x){return x.id===t.dataset.id})[0];
+    var d=perfilDebts().filter(function(x){return x.id===t.dataset.id})[0];
     if(d)openDebt(d);
   },
   'sheet-bg':function(t,e){if(e.target===t)closeSheet()},
@@ -425,12 +439,12 @@ var A={
       parcela:situ==='dia'?money((document.getElementById('d-parcela')||{}).value):0,
       juros:situ==='dia'?money((document.getElementById('d-juros')||{}).value):0,
       dia:+document.getElementById('d-dia').value,restantes:null,neg:false,desde:'',venc:'',acordo:null};
-    var old=state.debts.filter(function(x){return x.id===rec.id})[0];
-    if(old)Object.assign(old,rec);else state.debts.push(rec);
+    var old=perfilDebts().filter(function(x){return x.id===rec.id})[0];
+    if(old)Object.assign(old,rec);else perfilDebts().push(rec);
     demo=false;save();closeSheet();render();toast('Dívida salva');
   },
   'debt-del':function(){
-    state.debts=state.debts.filter(function(x){return x.id!==ui.sheet.id});
+    if(ui.perfil==='esposa')state.esposa.debts=state.esposa.debts.filter(function(x){return x.id!==ui.sheet.id});else state.debts=state.debts.filter(function(x){return x.id!==ui.sheet.id});
     demo=false;save();closeSheet();render();toast('Dívida apagada');
   },
   restore:function(){document.getElementById('restore-file').click()},
@@ -450,6 +464,12 @@ document.addEventListener('change',function(e){
     reader.onload=function(){
       try{
         var data=JSON.parse(reader.result);
+        if(data&&data.esposa&&Array.isArray(data.esposa.debts)&&!Array.isArray(data.tx)){
+          state.esposa=Object.assign({},state.esposa,data.esposa);
+          demo=false;save();ui.tab='dividas';ui.perfil='esposa';render();
+          toast('Plano da '+(state.esposa.nome||'Inayane')+' importado: '+state.esposa.debts.length+' dívida(s). O seu não foi tocado.');
+          return;
+        }
         if(!data||!Array.isArray(data.debts)||!Array.isArray(data.tx))throw new Error('formato');
         state=data;demo=false;save();render();toast('Backup restaurado. Seus dados voltaram.');
       }catch(err){toast('Esse arquivo não parece um backup do Respira. Nada foi alterado.')}
@@ -457,7 +477,11 @@ document.addEventListener('change',function(e){
     reader.readAsText(file);return;
   }
   if(e.target.dataset&&e.target.dataset.f==='verba'){
-    state.verba=money(e.target.value);demo=false;save();render();
+    if(ui.perfil==='esposa')state.esposa.verba=money(e.target.value);else state.verba=money(e.target.value);
+    demo=false;save();render();
+  }
+  if(e.target.dataset&&e.target.dataset.f==='esposa-nome'){
+    state.esposa.nome=e.target.value.trim()||'Inayane';demo=false;save();render();
   }
 });
 var NAV=[['hoje','Hoje','🌿'],['venc','Vencimentos','📅'],['add','','＋'],['dividas','Dívidas','🎯'],['mais','Mais','•••']];
