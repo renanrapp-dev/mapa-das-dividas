@@ -459,8 +459,8 @@ function viewMes(){
   var txs=state.tx.filter(function(t){return (!t.exemplo||demo)&&occurs(t,ym)});
   var receitas=txs.filter(function(t){return t.tipo==='receita'});
   var fixas=txs.filter(function(t){return t.tipo==='despesa'&&t.rec&&!t.meses});
-  var parceladasTx=state.tx.filter(function(t){return t.tipo==='despesa'&&t.rec&&t.meses>0&&(occurs(t,ym)||t.mes>ym)});
-  var gastos=txs.filter(function(t){return t.tipo==='despesa'&&!t.rec});
+  var parceladasTx=state.tx.filter(function(t){return t.tipo==='despesa'&&t.meses>0&&(occurs(t,ym)||t.mes>ym)});
+  var gastos=state.tx.filter(function(t){return t.tipo==='despesa'&&!t.rec&&!t.meses&&(t.mes===ym||t.mes>ym)});
   var off=diffYM(curYM(),ym);
   var parceladas=state.debts.filter(function(d){
     return d.situ!=='atraso'&&!d.quitada&&(!d.exemplo||demo)&&(d.restantes==null||off<d.restantes)});
