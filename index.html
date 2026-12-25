@@ -139,6 +139,8 @@ function curYM(){var d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)
 function daysIn(y,m){return new Date(y,m+1,0).getDate()}
 var MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 function monthLabel(ym){var p=ym.split('-');return MESES[+p[1]-1]+' de '+p[0]}
+function addYM(ym,n){var p=ym.split('-').map(Number),m=p[1]+n,y=p[0];while(m>12){m-=12;y++}while(m<1){m+=12;y--}return y+'-'+pad(m)}
+function diffYM(a,b){var x=a.split('-').map(Number),y=b.split('-').map(Number);return (y[0]-x[0])*12+(y[1]-x[1])}
 function sum(a,f){return a.reduce(function(s,x){return s+f(x)},0)}
 function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
 
@@ -190,7 +192,9 @@ function vencimentos(ym){
     else{B[b].contas+=cts(t.valor);B[b].its.push({n:t.desc,d:dia,v:cts(t.valor)})}
   });
   state.debts.forEach(function(d){
-    if(d.situ==='atraso'||(d.exemplo&&!demo))return;
+    if(d.situ==='atraso'||d.quitada||(d.exemplo&&!demo))return;
+    var off=diffYM(curYM(),ym);
+    if(d.restantes!=null&&off>=d.restantes)return;
     var dia=d.dia||1,b=bucket(dia);
     B[b].contas+=cts(d.parcela);B[b].its.push({n:d.nome+' (parcela)',d:dia,v:cts(d.parcela)});
   });
@@ -201,12 +205,15 @@ function vencimentos(ym){
 }
 function perfilDebts(perfil){if((perfil||ui.perfil)==='esposa'){state.esposa=state.esposa||{nome:'Inayane',debts:[],verba:''};state.esposa.debts=state.esposa.debts||[];return state.esposa.debts}return state.debts}
 function perfilVerba(perfil){return (perfil||ui.perfil)==='esposa'?(state.esposa||{}).verba:state.verba}
-function atraso(perfil){return perfilDebts(perfil).filter(function(d){return d.situ==='atraso'&&(!d.exemplo||demo)})}
-function dia(perfil){return perfilDebts(perfil).filter(function(d){return d.situ!=='atraso'&&(!d.exemplo||demo)})}
+function atraso(perfil){return perfilDebts(perfil).filter(function(d){return d.situ==='atraso'&&!d.quitada&&(!d.exemplo||demo)})}
+function dia(perfil){return perfilDebts(perfil).filter(function(d){return d.situ!=='atraso'&&!d.quitada&&(!d.exemplo||demo)})}
+function quitadas(perfil){return perfilDebts(perfil).filter(function(d){return d.quitada&&(!d.exemplo||demo)})}
 function quitarC(d){return cts(d.quit)>0?cts(d.quit):cts(d.saldo)}
 function plano(perfil){
+  var est=(perfil||ui.perfil)==='esposa'?'barata':(state.estrategia||'barata');
   var at=atraso(perfil).slice().sort(function(a,b){
-    return (quitarC(a)-quitarC(b))});
+    if(est==='desconto')return (cts(b.saldo)-quitarC(b))-(cts(a.saldo)-quitarC(a));
+    return quitarC(a)-quitarC(b)});
   var verba=cts(perfilVerba(perfil)),agora=(perfil||ui.perfil)==='esposa'?0:cts(state.agora),saldo=agora,mes=0,ordem=[];
   at.forEach(function(d){
     var custo=quitarC(d);
@@ -228,6 +235,38 @@ function ring(pct){
   return '<svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle class="bg" cx="22" cy="22" r="18"/>'+
    '<circle class="fg" cx="22" cy="22" r="18" stroke-dasharray="'+C.toFixed(1)+'" stroke-dashoffset="'+off.toFixed(1)+
    '" transform="rotate(-90 22 22)"/></svg>';
+}
+
+/* ---------- funções práticas herdadas do Mapa ---------- */
+function diariasGroups(){
+  try{
+    var raw=localStorage.getItem('diarias.v1');if(!raw)return[];
+    var D=JSON.parse(raw),comps={};
+    (D.companies||[]).forEach(function(c){comps[c.id]=c});
+    var m={};
+    (D.entries||[]).forEach(function(e){
+      if(!e.payDate)return;
+      var k=e.companyId+'|'+e.payDate;
+      if(!m[k])m[k]={key:k,companyId:e.companyId,payDate:e.payDate,total:0,days:0};
+      var tot=(e.base||0)+(e.avulso||0);
+      (e.lines||[]).forEach(function(l){var q=l.kind==='unit'?(l.qty||0):1,v=(l.value||0)*q;tot+=l.kind==='discount'?-v:v});
+      m[k].total+=tot;m[k].days++;
+    });
+    var ym=curYM(),prev=addYM(ym,-1);
+    return Object.keys(m).map(function(k){var g=m[k];g.nome=(comps[g.companyId]||{}).name||'Diárias';
+      g.importado=state.tx.some(function(t){return t.dv==='diarias:'+g.key});
+      return g})
+      .filter(function(g){return g.total>0&&g.payDate.slice(0,7)>=prev&&!g.importado})
+      .sort(function(a,b){return a.payDate<b.payDate?-1:1});
+  }catch(e){return[]}
+}
+function categoriasMes(){
+  var ym=curYM(),m={};
+  state.tx.forEach(function(t){
+    if(t.tipo!=='despesa'||(t.exemplo&&!demo)||!occurs(t,ym))return;
+    m[t.cat||'Outros']=(m[t.cat||'Outros']||0)+cts(t.valor);
+  });
+  return Object.keys(m).map(function(k){return{cat:k,v:m[k]}}).sort(function(a,b){return b.v-a.v});
 }
 function viewHoje(){
   var B=vencimentos(ui.ym),sobra=B[20].sobra;
@@ -252,6 +291,13 @@ function viewHoje(){
   h+='<div class="quick">'+
     [['add-desp','🧾','Gasto'],['add-rec','💵','Receita'],['debt-add','📄','Dívida'],['tab-dividas','🎯','Plano']]
     .map(function(q){return '<button data-a="'+q[0]+'"><span class="ic" aria-hidden="true">'+q[1]+'</span>'+q[2]+'</button>'}).join('')+'</div>';
+  var dg=demo?[]:diariasGroups();
+  if(dg.length)h+='<section class="card"><div class="eyebrow">Vindo do Diárias</div>'+
+   dg.slice(0,3).map(function(g){return '<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line)">'+
+    '<span><b>'+esc(g.nome)+'</b><div class="small muted">'+g.days+' dia(s) · recebe '+g.payDate.split('-').reverse().slice(0,2).join('/')+'</div></span>'+
+    '<span style="text-align:right"><b class="num">'+M(g.total)+'</b><br>'+
+    '<button class="btn" style="min-height:40px;margin-top:4px" data-a="diarias-import" data-v="'+esc(g.key)+'">Importar</button></span></div>'}).join('')+
+   '<p class="small muted" style="margin-top:8px">Importar lança como receita no dia do pagamento, sem duplicar.</p></section>';
   if(at.length){
     h+='<section class="card"><div class="eyebrow">Nome limpo</div><h2 style="margin:4px 0 6px">'+
       (p.meses===0?'Dá para quitar tudo agora':nomeLimpo(p.meses))+'</h2>'+
@@ -262,28 +308,96 @@ function viewHoje(){
   if(demo)h+='<p class="small muted" style="text-align:center">Prévia com dados de exemplo — nada aqui mexe nos seus dados.</p>';
   return h;
 }
-function viewVenc(){
-  var B=vencimentos(ui.ym);
-  function stop(dia,periodo,entra,contas,sobra,extra){
-    var pct=entra>0?clamp(contas/entra*100,0,100):0,neg=sobra<0;
-    return '<div class="stop"><div class="row"><h3>Dia '+dia+'</h3>'+
-      '<span class="pill '+(neg?'bad':'ok')+'">'+(neg?'Falta ':'Sobra ')+M(Math.abs(sobra))+'</span></div>'+
-      '<p class="small muted">'+periodo+'</p>'+
-      '<div class="rows">'+
-      '<div class="row"><span>'+(extra||'Você recebe')+'</span><b class="num pos">+ '+M(entra)+'</b></div>'+
-      '<div class="row"><span>Contas do período</span><b class="num">− '+M(contas)+'</b></div></div>'+
-      '<div class="bar" style="margin-top:12px" role="img" aria-label="'+Math.round(pct)+'% comprometido"><i class="'+(neg?'bad':(pct>85?'gold':''))+'" style="width:'+pct+'%"></i></div>'+
-      (B[dia].its.length?'<details class="flat"><summary>'+B[dia].its.length+(B[dia].its.length===1?' conta':' contas')+' · toca para ver</summary>'+
-        B[dia].its.slice().sort(function(a,b){return a.d-b.d}).map(function(i){
-          return '<div class="row small" style="padding:6px 0"><span>'+esc(i.n)+' <span class="muted">· dia '+i.d+'</span></span><b class="num">'+M(i.v)+'</b></div>'}).join('')+'</details>'
-        :'<p class="small muted" style="margin-top:10px">Nenhuma conta neste período.</p>')+'</div>';
+
+
+function viewMes(){
+  var ym=ui.ym,B=vencimentos(ym);
+  var txs=state.tx.filter(function(t){return (!t.exemplo||demo)&&occurs(t,ym)});
+  var receitas=txs.filter(function(t){return t.tipo==='receita'});
+  var fixas=txs.filter(function(t){return t.tipo==='despesa'&&t.rec});
+  var gastos=txs.filter(function(t){return t.tipo==='despesa'&&!t.rec});
+  var off=diffYM(curYM(),ym);
+  var parceladas=state.debts.filter(function(d){
+    return d.situ!=='atraso'&&!d.quitada&&(!d.exemplo||demo)&&(d.restantes==null||off<d.restantes)});
+  var dg=demo?[]:diariasGroups();
+  var aReceber=sum(dg,function(g){return g.total});
+  function linha(t){
+    var rec=t.tipo==='receita';
+    return '<div class="row" style="padding:11px 0;border-bottom:1px solid var(--line)">'+
+     '<span><b>'+esc(t.desc)+'</b><div class="small muted">dia '+effDay(t,ym)+(t.cat?' · '+esc(t.cat):'')+(t.dv?' · veio do Diárias':'')+'</div></span>'+
+     '<span style="text-align:right"><b class="num '+(rec?'pos':'')+'">'+(rec?'+ ':'− ')+M(cts(t.valor))+'</b><br>'+
+     '<button data-a="tx-del" data-id="'+esc(t.id)+'" style="background:none;border:0;color:var(--red);font:600 13px var(--fb);cursor:pointer;padding:4px">apagar</button></span></div>';
   }
-  return '<p class="eyebrow">Seu mês em dois respiros</p><h1 style="margin:4px 0 16px">Vencimentos</h1>'+
-   '<section class="card"><div class="timeline">'+
-   stop(10,'Tudo que entra até o dia 10 paga estas contas.',B[10].entra,B[10].contas,B[10].sobra)+
-   stop(20,'Do dia 11 ao 20, com a sobra do dia 10 descendo junto.',B[20].disp,B[20].contas,B[20].sobra,
-     B[10].sobra!==0?'Recebe + sobra do dia 10':'Você recebe')+
-   '</div><p class="small muted">Conta que vence depois do dia 20 cai no dia 10 do mês seguinte.</p></section>';
+  function grupo(titulo,icone,lista,total,acao,rotuloAcao){
+    return '<section class="card"><div class="row"><h2>'+icone+' '+titulo+'</h2>'+
+     '<b class="num" style="font:600 20px var(--fd)">'+M(total)+'</b></div>'+
+     (lista.length?lista.slice().sort(function(a,b){return effDay(a,ym)-effDay(b,ym)}).map(linha).join('')
+       :'<p class="small muted" style="margin-top:8px">Nada aqui neste mês.</p>')+
+     '<button class="btn block" style="margin-top:12px" data-a="'+acao+'">'+rotuloAcao+'</button></section>';
+  }
+  /* Cobertura: contas de cada vencimento contra o que já entrou + o que o Diárias garante */
+  function cobertura(dia,entra,contas,extra){
+    var disp=entra+(extra||0),falta=contas-disp;
+    var pct=contas>0?clamp(disp/contas*100,0,100):100;
+    return '<div style="margin-top:16px"><div class="row"><b>Dia '+dia+'</b>'+
+     '<span class="pill '+(falta>0?'warn':'ok')+'">'+(falta>0?'faltam '+M(falta):'coberto ✓')+'</span></div>'+
+     '<div class="bar" style="margin-top:8px" role="img" aria-label="'+Math.round(pct)+'% coberto"><i class="'+(falta>0?'gold':'')+'" style="width:'+pct+'%"></i></div>'+
+     '<p class="small" style="opacity:.85;margin:6px 0 0">contas '+M(contas)+' · já garantido '+M(disp)+'</p></div>';
+  }
+  var garantido=B[10].entra+B[20].entra+aReceber;
+  var contasTot=B[10].contas+B[20].contas;
+  var faltaTot=contasTot-garantido;
+  var h='<p class="eyebrow">Seu dinheiro, sem confusão</p><h1 style="margin:4px 0 16px">Meu mês</h1>';
+  h+='<div class="chips" style="margin-bottom:14px">'+
+   '<button data-a="venc-nav" data-v="-1" aria-label="Mês anterior">‹</button>'+
+   '<button data-a="venc-nav" data-v="0" aria-pressed="'+(ym===curYM())+'">'+monthLabel(ym)+'</button>'+
+   '<button data-a="venc-nav" data-v="1" aria-label="Próximo mês">›</button></div>';
+  h+='<section class="hero"><div class="eyebrow">'+(faltaTot>0?'Ainda falta cobrir':'Mês coberto')+'</div>'+
+   '<div class="big num">'+M(Math.abs(faltaTot))+'</div>'+
+   '<p>Você recebe durante o mês, então aqui não tem “sobra” inventada: '+
+   'é o que já entrou + o que o Diárias garante, contra as contas do dia 10 e 20.</p>'+
+   cobertura(10,B[10].entra,B[10].contas,0)+
+   cobertura(20,B[20].entra,B[20].contas,Math.max(B[10].entra-B[10].contas,0)+aReceber)+
+   '</section>';
+  /* Sincronização com o Diárias, sempre visível */
+  h+='<section class="card"><div class="row"><h2>🔄 Diárias</h2>'+
+   (aReceber?'<b class="num pos" style="font:600 20px var(--fd)">'+M(aReceber)+' a receber</b>':'')+'</div>'+
+   (dg.length?dg.map(function(g){
+     return '<div class="row" style="padding:11px 0;border-bottom:1px solid var(--line)">'+
+      '<span><b>'+esc(g.nome)+'</b><div class="small muted">'+g.days+' dia(s) trabalhado(s) · recebe '+
+      g.payDate.split('-').reverse().slice(0,2).join('/')+'</div></span>'+
+      '<span style="text-align:right"><b class="num">'+M(g.total)+'</b><br>'+
+      '<button class="btn" style="min-height:40px;margin-top:4px" data-a="diarias-import" data-v="'+esc(g.key)+'">Importar</button></span></div>'}).join('')+
+     '<p class="small muted" style="margin-top:8px">Importar lança como receita no dia do pagamento, sem duplicar. '+
+     'Enquanto não importar, o valor já conta como garantido na cobertura acima.</p>'
+    :'<p class="small muted" style="margin-top:8px">'+(demo?'Na prévia a sincronização fica desligada. No seu app, os pagamentos do Diárias aparecem aqui para importar com um toque.'
+       :'Nenhum pagamento novo do Diárias para importar. Assim que você lançar dias lá, eles aparecem aqui.')+'</p>')+
+   '</section>';
+  h+=grupo('Receitas','💵',receitas,sum(receitas,function(t){return cts(t.valor)}),'add-rec','+ Nova receita');
+  h+=grupo('Contas fixas','🧾',fixas,sum(fixas,function(t){return cts(t.valor)}),'add-desp','+ Nova conta');
+  h+='<section class="card"><div class="row"><h2>📄 Parceladas</h2>'+
+   '<b class="num" style="font:600 20px var(--fd)">'+M(sum(parceladas,function(d){return cts(d.parcela)}))+'</b></div>'+
+   (parceladas.length?parceladas.map(function(d){
+     var rest=d.restantes!=null?Math.max(d.restantes-off,0):null;
+     return '<div class="row" style="padding:11px 0;border-bottom:1px solid var(--line)">'+
+      '<span><b>'+esc(d.nome)+'</b><div class="small muted">vence dia '+(d.dia||1)+
+      (rest!=null?' · faltam '+rest+(rest===1?' parcela':' parcelas'):'')+
+      ' · saldo '+M(cts(d.saldo))+'</div></span>'+
+      '<b class="num">− '+M(cts(d.parcela))+'</b></div>'}).join('')
+     :'<p class="small muted" style="margin-top:8px">Nenhuma parcela neste mês.</p>')+
+   '<button class="btn block" style="margin-top:12px" data-a="tab" data-v="dividas">Gerenciar nas Dívidas</button></section>';
+  h+=grupo('Gastos do mês','🛒',gastos,sum(gastos,function(t){return cts(t.valor)}),'add-desp','+ Novo gasto');
+  var futuros='';
+  for(var i=1;i<=6;i++){
+    var ym2=addYM(curYM(),i),B2=vencimentos(ym2);
+    var c2=B2[10].contas+B2[20].contas,e2=B2[10].entra+B2[20].entra;
+    futuros+='<div class="row" style="padding:11px 0;border-bottom:1px solid var(--line)">'+
+     '<button data-a="venc-month" data-v="'+ym2+'" style="background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0">'+
+     '<b>'+monthLabel(ym2)+'</b><div class="small muted">contas conhecidas '+M(c2)+'</div></button>'+
+     '<span class="small muted">receita entra durante o mês</span></div>';
+  }
+  h+='<section class="card"><h2>Próximos meses</h2><p class="small muted">Só as contas que já dá para saber: fixas e parcelas. Toca num mês para abrir.</p>'+futuros+'</section>';
+  return h;
 }
 function ini(nome){return nome.trim().split(/\s+/).slice(0,2).map(function(w){return w[0]}).join('').toUpperCase()}
 function viewDividas(){
@@ -297,7 +411,11 @@ function viewDividas(){
     h+='<section class="hero"><div class="eyebrow">Para limpar o nome</div><div class="big num">'+M(p.total)+'</div>'+
      '<p>Cobrado '+M(p.cobrado)+' · você economiza '+M(p.cobrado-p.total)+
      (p.meses>0?' · nome limpo em <b>'+nomeLimpo(p.meses)+'</b>':' · dá para quitar agora')+'</p></section>';
-    h+='<section class="card"><h2>Ordem do plano</h2><p class="small muted">Da mais barata de quitar para a mais cara — cada vitória libera fôlego para a próxima.</p>'+
+    h+='<section class="card"><h2>Ordem do plano</h2>'+
+     '<div class="chips" style="margin:10px 0">'+
+     '<button data-a="estrategia" data-v="barata" aria-pressed="'+((state.estrategia||'barata')==='barata')+'">Mais barata primeiro</button>'+
+     '<button data-a="estrategia" data-v="desconto" aria-pressed="'+(state.estrategia==='desconto')+'">Maior desconto</button></div>'+
+     '<p class="small muted">'+(state.estrategia==='desconto'?'Ataca primeiro onde o desconto é maior.':'Da mais barata de quitar para a mais cara — cada vitória libera fôlego.')+'</p>'+
      p.ordem.map(function(o,i){
        var eco=cts(o.d.saldo)-o.custo;
        return '<div class="debt" role="button" tabindex="0" data-a="debt-open" data-id="'+esc(o.d.id)+'">'+
@@ -328,6 +446,12 @@ function viewDividas(){
   if(!at.length&&!di.length)
     h+='<section class="card empty"><div class="big-ic" aria-hidden="true">🌿</div><h2>Nenhuma dívida</h2>'+
      '<p class="small muted">'+(ui.perfil==='esposa'?'Plano zerado, pronto para preencher: cadastra as dívidas dela e a gente monta o plano.':'Se aparecer alguma, cadastra aqui e a gente monta o plano.')+'</p></section>';
+  var qt=quitadas();
+  if(qt.length)h+='<section class="card"><h2>Quitadas 🏆</h2><p class="small muted">Vitórias suas — saíram do plano e do nome.</p>'+
+   qt.map(function(d){var eco=cts(d.saldo)-quitarC(d);return '<div class="debt"><div class="row">'+
+    '<span class="ini ok" aria-hidden="true">✓</span><div style="flex:1;min-width:0"><b>'+esc(d.nome)+'</b>'+
+    '<div class="small muted">quitado por '+M(quitarC(d))+(eco>0?' · economia '+M(eco):'')+'</div></div>'+
+    '<button class="btn" data-a="debt-unquit" data-id="'+esc(d.id)+'">Desfazer</button></div></div>'}).join('')+'</section>';
   if(ui.perfil==='esposa')h+='<section class="card"><div class="field" style="margin:0"><label for="esposa-nome">Nome dela na aba</label>'+
    '<input id="esposa-nome" data-f="esposa-nome" value="'+esc(nomeEsposa)+'"></div></section>';
   h+='<button class="btn primary block" data-a="debt-add">Adicionar dívida</button>';
@@ -338,6 +462,16 @@ function viewMais(){
    '<section class="card"><h2>De onde vêm os dados</h2><p class="small muted" style="margin-top:6px">'+
    'O Respira lê os mesmos dados do seu Mapa das Dívidas, guardados só neste aparelho. '+
    'Nada sai daqui, nada de assinatura, nada de banco conectado.</p></section>'+
+   '<section class="card"><h2>Onde foi o dinheiro</h2>'+
+   (function(){var cs=categoriasMes();var tot=sum(cs,function(c){return c.v});
+     return cs.length?cs.slice(0,5).map(function(c){return '<div style="margin-top:12px"><div class="row small"><span><b>'+esc(c.cat)+'</b></span>'+
+      '<span class="num">'+M(c.v)+' · '+Math.round(tot?c.v/tot*100:0)+'%</span></div>'+
+      '<div class="bar" style="margin-top:6px"><i style="width:'+(tot?c.v/tot*100:0)+'%" class="gold"></i></div></div>'}).join('')
+      :'<p class="small muted" style="margin-top:6px">Sem gastos lançados neste mês.</p>'})()+'</section>'+
+   '<section class="card"><h2>Relatório e lembretes</h2><p class="small muted" style="margin:6px 0 14px">'+
+   'Resumo do mês para compartilhar e lembretes dos vencimentos no calendário do celular.</p>'+
+   '<button class="btn primary block" data-a="relatorio">Compartilhar resumo do mês</button>'+
+   '<button class="btn block" style="margin-top:10px" data-a="lembretes">Baixar lembretes (.ics)</button></section>'+
    '<section class="card"><h2>Backup</h2><p class="small muted" style="margin:6px 0 14px">'+
    'Baixa uma cópia dos seus dados em arquivo, para guardar onde quiser.</p>'+
    '<button class="btn primary block" data-a="backup">Baixar backup agora</button>'+
@@ -386,6 +520,7 @@ function openDebt(d){
    '<div class="field"><label for="d-dia">Vence no dia</label><select id="d-dia">'+
      [5,10,15,20,25,28].map(function(n){return '<option value="'+n+'"'+((d.dia||10)===n?' selected':'')+'>'+n+'</option>'}).join('')+'</select></div>'+
    '<button class="btn primary block" data-a="debt-save">Salvar</button>'+
+   (ui.sheet.id&&!d.quitada?'<button class="btn block" style="margin-top:10px" data-a="debt-quit">✓ Quitei essa dívida</button>':'')+
    (ui.sheet.id?'<button class="btn block" style="margin-top:10px;color:var(--red)" data-a="debt-del">Apagar dívida</button>':''));
   ui.sheet.situ=d.situ;
 }
@@ -395,7 +530,33 @@ function money(v){var n=parseFloat(String(v||'').replace(/\./g,'').replace(',','
 var A={
   tab:function(t){ui.tab=t.dataset.v;render()},
   perfil:function(t){ui.perfil=t.dataset.v;render()},
-  perfil:function(t){ui.perfil=t.dataset.v;render()},
+  'venc-nav':function(t){ui.ym=+t.dataset.v===0?curYM():addYM(ui.ym,+t.dataset.v);render()},
+  'venc-month':function(t){ui.ym=t.dataset.v;render()},
+  estrategia:function(t){state.estrategia=t.dataset.v;save();render()},
+  'tx-del':function(t){state.tx=state.tx.filter(function(x){return x.id!==t.dataset.id});demo=false;save();render();toast('Lançamento apagado')},
+  'diarias-import':function(t){
+    var g=diariasGroups().filter(function(x){return x.key===t.dataset.v})[0];if(!g)return;
+    state.tx.push({id:uid(),tipo:'receita',desc:'Diárias · '+g.nome,valor:g.total/100,cat:'Renda extra',
+      mes:g.payDate.slice(0,7),dia:+g.payDate.slice(8,10),rec:false,meses:0,dv:'diarias:'+g.key,pg:{}});
+    demo=false;save();render();toast('Receita importada: '+M(g.total));
+  },
+  relatorio:function(){
+    var B=vencimentos(curYM()),p=plano();
+    var txt='Respira · '+monthLabel(curYM())+'\nEntra '+M(B[10].entra+B[20].entra)+' · contas '+M(B[10].contas+B[20].contas)+' · sobra '+M(B[20].sobra)+'\n'+
+      'Dia 10: sobra '+M(B[10].sobra)+' · Dia 20: sobra '+M(B[20].sobra)+'\n'+
+      (p.total?'Para limpar o nome: '+M(p.total)+' (economia de '+M(p.cobrado-p.total)+')':'Nome limpo.');
+    if(navigator.share)navigator.share({title:'Respira',text:txt}).catch(function(){});
+    else if(navigator.clipboard)navigator.clipboard.writeText(txt).then(function(){toast('Resumo copiado')});
+  },
+  lembretes:function(){
+    var ev=[];
+    for(var i=0;i<6;i++){var ym=addYM(curYM(),i),pp=ym.split('-');
+      [10,20].forEach(function(d){var dt=pp[0]+pp[1]+(d<10?'0':'')+d;
+        ev.push('BEGIN:VEVENT\nUID:respira-'+ym+'-'+d+'@respira\nDTSTART:'+dt+'T090000\nSUMMARY:Respira: vencimentos do dia '+d+'\nDESCRIPTION:Confira as contas do dia '+d+' no Respira.\nBEGIN:VALARM\nTRIGGER:-P1D\nACTION:DISPLAY\nDESCRIPTION:Amanhã vencem as contas do dia '+d+'\nEND:VALARM\nEND:VEVENT')})}
+    var blob=new Blob(['BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Respira//PT-BR\n'+ev.join('\n')+'\nEND:VCALENDAR'],{type:'text/calendar'});
+    var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='respira-lembretes.ics';a.click();
+    setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
+  },
   'tab-dividas':function(){ui.tab='dividas';render()},
   add:function(){openTx('despesa')},
   'add-desp':function(){openTx('despesa')},
@@ -443,6 +604,14 @@ var A={
     if(old)Object.assign(old,rec);else perfilDebts().push(rec);
     demo=false;save();closeSheet();render();toast('Dívida salva');
   },
+  'debt-quit':function(){
+    var d=perfilDebts().filter(function(x){return x.id===ui.sheet.id})[0];
+    if(d){d.quitada=true;d.quitadaEm=new Date().toISOString().slice(0,10);if(!d.exemplo)demo=false;save();closeSheet();render();toast('Quitada! Uma a menos no seu nome. 🏆')}
+  },
+  'debt-unquit':function(t){
+    var d=perfilDebts().filter(function(x){return x.id===t.dataset.id})[0];
+    if(d){delete d.quitada;delete d.quitadaEm;demo=false;save();render();toast('Voltou para o plano.')}
+  },
   'debt-del':function(){
     if(ui.perfil==='esposa')state.esposa.debts=state.esposa.debts.filter(function(x){return x.id!==ui.sheet.id});else state.debts=state.debts.filter(function(x){return x.id!==ui.sheet.id});
     demo=false;save();closeSheet();render();toast('Dívida apagada');
@@ -484,9 +653,9 @@ document.addEventListener('change',function(e){
     state.esposa.nome=e.target.value.trim()||'Inayane';demo=false;save();render();
   }
 });
-var NAV=[['hoje','Hoje','🌿'],['venc','Vencimentos','📅'],['add','','＋'],['dividas','Dívidas','🎯'],['mais','Mais','•••']];
+var NAV=[['hoje','Hoje','🌿'],['venc','Meu mês','📅'],['add','','＋'],['dividas','Dívidas','🎯'],['mais','Mais','•••']];
 function render(){
-  var v=ui.tab==='venc'?viewVenc():(ui.tab==='dividas'?viewDividas():(ui.tab==='mais'?viewMais():viewHoje()));
+  var v=ui.tab==='venc'?viewMes():(ui.tab==='dividas'?viewDividas():(ui.tab==='mais'?viewMais():viewHoje()));
   document.getElementById('app').innerHTML=v;
   document.getElementById('nav').innerHTML=NAV.map(function(n){
     if(n[0]==='add')return '<button class="fab" data-a="add" aria-label="Novo lançamento">+</button>';
