@@ -875,6 +875,23 @@ function render(){
   var gs=document.getElementById('grafico-scroll');
   if(gs)gs.scrollLeft=gx!=null?gx:Math.max(6*64-110,0);
 }
+
+/* gesto: arrastar para o lado na tela inicial troca o mês */
+var gestoX=null,gestoY=null;
+document.addEventListener('touchstart',function(e){
+  if(ui.tab!=='hoje'||ui.sheet)return;
+  var t=e.changedTouches[0];gestoX=t.clientX;gestoY=t.clientY;
+},{passive:true});
+document.addEventListener('touchend',function(e){
+  if(gestoX==null||ui.tab!=='hoje'||ui.sheet){gestoX=null;return}
+  var t=e.changedTouches[0],dx=t.clientX-gestoX,dy=t.clientY-gestoY;
+  gestoX=null;
+  if(Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.5)return;
+  if(e.target.closest&&e.target.closest('#grafico-scroll'))return;
+  ui.ym=addYM(ui.ym,dx<0?1:-1);
+  ui.grafico=ui.ym;
+  render();
+},{passive:true});
 sincronizarDiarias();
 render();
 document.addEventListener('visibilitychange',function(){
