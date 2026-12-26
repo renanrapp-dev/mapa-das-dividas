@@ -469,7 +469,7 @@ function viewMes(){
   function linha(t){
     var rec=t.tipo==='receita';
     return '<div class="row" style="padding:11px 0;border-bottom:1px solid var(--line)">'+
-     '<span><b>'+esc(t.desc)+'</b><div class="small muted">dia '+effDay(t,ym)+(t.cat?' · '+esc(t.cat):'')+(t.dv?' · veio do Diárias':'')+'</div></span>'+
+     '<span><button data-a="tx-edit" data-id="'+esc(t.id)+'" style="background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0"><b>'+esc(t.desc)+' ✏️</b></button><div class="small muted">dia '+effDay(t,ym)+(t.cat?' · '+esc(t.cat):'')+(t.dv?' · veio do Diárias':'')+'</div></span>'+
      '<span style="text-align:right"><b class="num '+(rec?'pos':'')+'">'+(rec?'+ ':'− ')+M(cts(t.valor))+'</b><br>'+
      '<button data-a="tx-del" data-id="'+esc(t.id)+'" style="background:none;border:0;color:var(--red);font:600 13px var(--fb);cursor:pointer;padding:4px">apagar</button></span></div>';
   }
@@ -525,7 +525,7 @@ function viewMes(){
    (parceladasTx.length?parceladasTx.map(function(t){
      var feita=diffYM(t.mes,ym)+1;var futura=t.mes>ym;
      return '<div class="row" style="padding:11px 0;border-bottom:1px solid var(--line)">'+
-      '<span><b>'+esc(t.desc)+'</b><div class="small muted">'+(futura?'começa em '+monthLabel(t.mes)+' · '+t.meses+' parcelas':'vence dia '+effDay(t,ym)+' · parcela '+feita+' de '+t.meses)+'</div></span>'+
+      '<span><button data-a="tx-edit" data-id="'+esc(t.id)+'" style="background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0"><b>'+esc(t.desc)+' ✏️</b></button><div class="small muted">'+(futura?'começa em '+monthLabel(t.mes)+' · '+t.meses+' parcelas':'vence dia '+effDay(t,ym)+' · parcela '+feita+' de '+t.meses)+'</div></span>'+
       '<span style="text-align:right"><b class="num">− '+M(cts(t.valor))+'</b><br>'+
       '<button data-a="tx-del" data-id="'+esc(t.id)+'" style="background:none;border:0;color:var(--red);font:600 13px var(--fb);cursor:pointer;padding:4px">apagar</button></span></div>'}).join(''):'')+
    (parceladas.length?parceladas.map(function(d){
@@ -779,6 +779,13 @@ var A={
     else x.cents=Math.min(999999999,x.cents*(v==='00'?100:10)+(+v));
     var a=document.querySelector('.amt');if(a)a.textContent=nf.format(x.cents/100);
   },
+  'tx-edit':function(t){
+    var tx=state.tx.filter(function(x){return x.id===t.dataset.id})[0];if(!tx)return;
+    ui.sheet={kind:'tx',editId:tx.id,tipo:tx.tipo,cents:Math.round(tx.valor*100),cat:tx.cat,
+      desc:tx.desc,modo:tx.meses>0?'parcelado':(tx.rec?'fixo':'unico'),
+      data:tx.mes+'-'+String(tx.dia).padStart(2,'0'),parcelas:tx.meses||10};
+    renderTxSheet();
+  },
   'tx-modo':function(t){var x=ui.sheet;var d=document.getElementById('tx-desc');if(d)x.desc=d.value;var dt=document.getElementById('tx-data');if(dt)x.data=dt.value;var pa=document.getElementById('tx-parcelas');if(pa)x.parcelas=pa.value;x.modo=t.dataset.v;renderTxSheet()},
   'tx-save':function(){
     var x=ui.sheet;
@@ -789,10 +796,13 @@ var A={
     var dataEl=document.getElementById('tx-data');
     var data=dataEl&&dataEl.value?dataEl.value:now.toISOString().slice(0,10);
     var parcelas=modo==='parcelado'?Math.max(parseInt((document.getElementById('tx-parcelas')||{}).value,10)||1,1):0;
-    state.tx.push({id:uid(),tipo:x.tipo,desc:desc||(x.tipo==='receita'?'Receita':(catEl?catEl.value:'Outros')),
+    var novo={id:x.editId||uid(),tipo:x.tipo,desc:desc||(x.tipo==='receita'?'Receita':(catEl?catEl.value:'Outros')),
       valor:x.cents/100,cat:x.tipo==='receita'?'Renda extra':(catEl?catEl.value:'Outros'),
-      mes:data.slice(0,7),dia:+data.slice(8,10),rec:modo!=='unico',meses:parcelas,dv:'',pg:{}});
-    demo=false;save();closeSheet();render();toast(parcelas>1?parcelas+' parcelas lançadas, uma por mês':'Lançamento salvo');
+      mes:data.slice(0,7),dia:+data.slice(8,10),rec:modo!=='unico',meses:parcelas,dv:'',pg:{}};
+    if(x.editId){var i=state.tx.findIndex(function(t){return t.id===x.editId});
+      if(i>=0){novo.dv=state.tx[i].dv||'';novo.pg=state.tx[i].pg||{};state.tx[i]=novo}else state.tx.push(novo)}
+    else state.tx.push(novo);
+    demo=false;save();closeSheet();render();toast(x.editId?'Alterações salvas':(parcelas>1?parcelas+' parcelas lançadas, uma por mês':'Lançamento salvo'));
   },
   'd-situ':function(t){
     var d={nome:document.getElementById('d-nome').value,situ:t.dataset.v,
