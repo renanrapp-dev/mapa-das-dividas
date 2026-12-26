@@ -471,7 +471,7 @@ function viewMes(){
     return '<div class="row" data-a="tx-edit" data-id="'+esc(t.id)+'" style="padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer">'+
      '<span><b>'+esc(t.desc)+'</b><div class="small muted">dia '+effDay(t,ym)+(t.cat?' · '+esc(t.cat):'')+(t.dv?' · veio do Diárias':'')+'</div></span>'+
      '<span style="text-align:right"><b class="num '+(rec?'pos':'')+'">'+(rec?'+ ':'− ')+M(cts(t.valor))+'</b><br>'+
-     '<button data-a="tx-del" data-id="'+esc(t.id)+'" style="background:none;border:0;color:var(--red);font:600 13px var(--fb);cursor:pointer;padding:4px">apagar</button></span></div>';
+     '</span></div>';
   }
   function grupo(titulo,icone,lista,total,acao,rotuloAcao){
     return '<section class="card"><div class="row"><h2>'+icone+' '+titulo+'</h2>'+
@@ -526,8 +526,8 @@ function viewMes(){
      var feita=diffYM(t.mes,ym)+1;var futura=t.mes>ym;
      return '<div class="row" data-a="tx-edit" data-id="'+esc(t.id)+'" style="padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer">'+
       '<span><b>'+esc(t.desc)+'</b><div class="small muted">'+(futura?'começa em '+monthLabel(t.mes)+' · '+t.meses+' parcelas':'vence dia '+effDay(t,ym)+' · parcela '+feita+' de '+t.meses)+'</div></span>'+
-      '<span style="text-align:right"><b class="num">− '+M(cts(t.valor))+'</b><br>'+
-      '<button data-a="tx-del" data-id="'+esc(t.id)+'" style="background:none;border:0;color:var(--red);font:600 13px var(--fb);cursor:pointer;padding:4px">apagar</button></span></div>'}).join(''):'')+
+      '<span style="text-align:right"><b class="num">− '+M(cts(t.valor))+'</b>'+
+      '</span></div>'}).join(''):'')+
    (parceladas.length?parceladas.map(function(d){
      var rest=d.restantes!=null?Math.max(d.restantes-off,0):null;
      return '<div class="row" style="padding:11px 0;border-bottom:1px solid var(--line)">'+
@@ -666,7 +666,8 @@ function renderTxSheet(){
      :(x.modo==='fixo'
        ?'<div class="field"><label for="tx-data">Começa em</label><input type="date" id="tx-data" value="'+(x.data||new Date().toISOString().slice(0,10))+'"></div>'
        :''))+
-   '<button class="btn primary block" data-a="tx-save">Salvar</button>');
+   '<button class="btn primary block" data-a="tx-save">Salvar</button>'+
+   (x.editId?'<button class="btn block" style="margin-top:10px;color:var(--red)" data-a="tx-del" data-id="'+esc(x.editId)+'">Excluir lançamento</button>':'') );
 }
 function openDebt(d){
   ui.sheet={kind:'debt',id:d?d.id:null};
@@ -701,7 +702,7 @@ var A={
   'tx-del':function(t){
     var apagado=state.tx.filter(function(x){return x.id===t.dataset.id})[0];
     state.tx=state.tx.filter(function(x){return x.id!==t.dataset.id});
-    demo=false;save();render();
+    demo=false;save();closeSheet();render();
     if(apagado){ui.ultimoApagado=apagado;toast('Apaguei “'+apagado.desc+'” ('+M(cts(apagado.valor))+')','Desfazer')}
     else toast('Lançamento apagado');
   },
