@@ -63,6 +63,14 @@ h2{font:600 20px/1.2 var(--fd);margin:0}
 .pill.ok{background:var(--mint);color:var(--green)}
 .pill.bad{background:var(--redsoft);color:var(--red)}
 .pill.gold{background:color-mix(in srgb,var(--gold) 22%,transparent);color:var(--ink)}
+.pill.warn{background:rgba(255,193,7,.18);color:#FFC94D}
+.check{width:30px;height:30px;flex:none;border-radius:50%;border:2px solid var(--line);background:transparent;
+  color:#06222B;font:800 16px var(--fb);cursor:pointer;display:grid;place-items:center;padding:0}
+.check[aria-pressed=true]{background:var(--green);border-color:transparent}
+.row.paga{opacity:.55}.row.paga b.nome{text-decoration:line-through}
+.sim{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.sim>div{border:1px solid var(--line);border-radius:18px;padding:14px;background:var(--bg)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#FFC94D;margin-left:5px;vertical-align:2px}
 .bar{height:9px;border-radius:99px;background:var(--line);overflow:hidden}
 .bar i{display:block;height:100%;border-radius:99px;background:var(--green2)}
 .bar i.bad{background:var(--red)}.bar i.gold{background:var(--gold)}
@@ -159,18 +167,22 @@ function seed(){
   var ym=curYM();
   function tx(id,tipo,desc,valor,cat,dia){return{id:id,tipo:tipo,desc:desc,valor:valor,cat:cat,mes:ym,dia:dia,rec:true,meses:0,dv:'',pg:{},exemplo:true}}
   return{renda:0,extra:0,verba:600,agora:0,estrategia:'desconto',reserva:0,aporte:0,reservaMeses:6,
+    ultimoBackup:new Date(Date.now()-10*864e5).toISOString().slice(0,10),
     taxaBruta:13.75,anos:5,orcamento:{},hist:[],quitadas:[],ativos:[],log:[],metas:[],
     debts:[
-      {id:'d1',nome:'Cartão antigo',situ:'atraso',saldo:3200,quit:800,orig:2100,juros:0,parcela:0,dia:10,restantes:null,neg:true,desde:'2025-08',venc:'',acordo:null,exemplo:true},
+      {id:'d1',nome:'Cartão antigo',situ:'atraso',saldo:3200,quit:800,orig:2100,juros:0,parcela:0,dia:10,restantes:null,neg:true,desde:'2025-08',venc:'',acordo:null,exemplo:true,ofertaAte:new Date(Date.now()+5*864e5).toISOString().slice(0,10)},
       {id:'d2',nome:'Loja de móveis',situ:'atraso',saldo:1450,quit:620,orig:1200,juros:0,parcela:0,dia:20,restantes:null,neg:false,desde:'2026-02',venc:'',acordo:null,exemplo:true},
       {id:'d3',nome:'Financiamento moto',situ:'dia',saldo:5400,quit:0,orig:0,juros:1.9,parcela:300,dia:10,restantes:18,neg:false,desde:'',venc:'',acordo:null,exemplo:true},
       {id:'d4',nome:'Cartão atual',situ:'dia',saldo:2700,quit:0,orig:0,juros:8,parcela:450,dia:20,restantes:6,neg:false,desde:'',venc:'',acordo:null,exemplo:true}],
     tx:[tx('t1','receita','Diárias Bauducco',1370,'Salário',5),
         tx('t2','receita','Diárias Vulcabras',1100,'Salário',15),
-        tx('t3','despesa','Aluguel',900,'Moradia',10),
+        (function(){var t=tx('t3','despesa','Aluguel',900,'Moradia',10);t.pg[ym]=true;return t})(),
         tx('t4','despesa','Internet',100,'Moradia',20),
         tx('t5','despesa','Celular',85,'Assinaturas',28),
-        {id:'t6',tipo:'despesa',desc:'Mercado',valor:420,cat:'Mercado',mes:ym,dia:12,rec:false,meses:0,dv:'',pg:{},exemplo:true}]};
+        {id:'t6',tipo:'despesa',desc:'Mercado',valor:420,cat:'Mercado',mes:ym,dia:12,rec:false,meses:0,dv:'',pg:{},exemplo:true},
+        {id:'t7',tipo:'receita',desc:'Diárias',valor:2300,cat:'Renda extra',mes:addYM(ym,-1),dia:15,rec:false,meses:0,dv:'',pg:{},exemplo:true},
+        {id:'t8',tipo:'receita',desc:'Diárias',valor:2100,cat:'Renda extra',mes:addYM(ym,-2),dia:15,rec:false,meses:0,dv:'',pg:{},exemplo:true},
+        {id:'t9',tipo:'receita',desc:'Diárias',valor:2500,cat:'Renda extra',mes:addYM(ym,-3),dia:15,rec:false,meses:0,dv:'',pg:{},exemplo:true}]};
 }
 var state;
 try{
@@ -193,14 +205,35 @@ function occurs(t,ym){
   return ((+b[0]-+a[0])*12+(+b[1]-+a[1]))<t.meses;
 }
 function effDay(t,ym){var p=ym.split('-');return Math.min(t.dia||1,daysIn(+p[0],+p[1]-1))}
+function estaPago(t,ym){return !!(t.pg&&t.pg[ym])}
+function diasDesde(iso){if(!iso)return null;var a=new Date(iso+'T12:00:00'),b=new Date();b.setHours(12,0,0,0);return Math.round((b-a)/864e5)}
+function backupDias(){return diasDesde(state.ultimoBackup)}
+function ofertaDias(d){if(!d.ofertaAte)return null;var a=new Date(d.ofertaAte+'T12:00:00'),b=new Date();b.setHours(12,0,0,0);return Math.round((a-b)/864e5)}
+function ofertaSelo(d){
+  var n=ofertaDias(d);if(n===null)return '';
+  if(n<0)return '<span class="pill bad">oferta vencida há '+(-n)+(n===-1?' dia':' dias')+'</span>';
+  if(n===0)return '<span class="pill bad">oferta vence hoje</span>';
+  if(n<=7)return '<span class="pill warn">oferta vence em '+n+(n===1?' dia':' dias')+'</span>';
+  return '';
+}
+/* média de receita dos últimos 3 meses (só meses com receita), para estimar meses futuros */
+function projecaoReceita(){
+  var vals=[];
+  for(var i=1;i<=3;i++){var ym=addYM(curYM(),-i),tot=0;
+    state.tx.forEach(function(t){if(t.tipo==='receita'&&(!t.exemplo||demo)&&occurs(t,ym))tot+=cts(t.valor)});
+    if(tot>0)vals.push(tot);}
+  if(!vals.length)return null;
+  return {valor:Math.round(sum(vals,function(v){return v})/vals.length),meses:vals.length};
+}
 function bucket(dia){return dia<=10?10:(dia<=20?20:10)}
 function vencimentos(ym){
-  var B={10:{entra:0,contas:0,its:[],recs:[]},20:{entra:0,contas:0,its:[],recs:[]}};
+  var B={10:{entra:0,contas:0,pago:0,its:[],recs:[]},20:{entra:0,contas:0,pago:0,its:[],recs:[]}};
   state.tx.forEach(function(t){
     if(t.exemplo&&!demo)return;
     if(!occurs(t,ym))return;
     var dia=effDay(t,ym),b=bucket(dia);
     if(t.tipo==='receita'){B[b].entra+=cts(t.valor);B[b].recs.push({n:t.desc,d:dia,v:cts(t.valor)})}
+    else if(estaPago(t,ym)){B[b].pago+=cts(t.valor);B[b].its.push({n:t.desc,d:dia,v:cts(t.valor),pago:true})}
     else{B[b].contas+=cts(t.valor);B[b].its.push({n:t.desc,d:dia,v:cts(t.valor)})}
   });
   state.debts.forEach(function(d){
@@ -210,9 +243,11 @@ function vencimentos(ym){
     var dia=d.dia||1,b=bucket(dia);
     B[b].contas+=cts(d.parcela);B[b].its.push({n:d.nome+' (parcela)',d:dia,v:cts(d.parcela)});
   });
-  B[10].sobra=B[10].entra-B[10].contas;
+  B[10].contasTot=B[10].contas+B[10].pago;
+  B[20].contasTot=B[20].contas+B[20].pago;
+  B[10].sobra=B[10].entra-B[10].contasTot;
   B[20].disp=B[20].entra+B[10].sobra;
-  B[20].sobra=B[20].disp-B[20].contas;
+  B[20].sobra=B[20].disp-B[20].contasTot;
   return B;
 }
 function perfilDebts(perfil){if((perfil||ui.perfil)==='esposa'){state.esposa=state.esposa||{nome:'Inayane',debts:[],verba:''};state.esposa.debts=state.esposa.debts||[];return state.esposa.debts}return state.debts}
@@ -221,8 +256,8 @@ function atraso(perfil){return perfilDebts(perfil).filter(function(d){return d.s
 function dia(perfil){return perfilDebts(perfil).filter(function(d){return d.situ!=='atraso'&&!d.quitada&&(!d.exemplo||demo)})}
 function quitadas(perfil){return perfilDebts(perfil).filter(function(d){return d.quitada&&(!d.exemplo||demo)})}
 function quitarC(d){return cts(d.quit)>0?cts(d.quit):cts(d.saldo)}
-function plano(perfil){
-  var est=(perfil||ui.perfil)==='esposa'?'barata':(state.estrategia||'barata');
+function plano(perfil,estForcada){
+  var est=estForcada||((perfil||ui.perfil)==='esposa'?'barata':(state.estrategia||'barata'));
   var at=atraso(perfil).slice().sort(function(a,b){
     if(est==='desconto')return (cts(b.saldo)-quitarC(b))-(cts(a.saldo)-quitarC(a));
     return quitarC(a)-quitarC(b)});
@@ -381,7 +416,7 @@ function categoriasMes(){
 }
 function viewHoje(){
   var B=vencimentos(ui.ym),sobra=B[20].sobra;
-  var entra=B[10].entra+B[20].entra,contas=B[10].contas+B[20].contas;
+  var entra=B[10].entra+B[20].entra,contas=B[10].contasTot+B[20].contasTot;
   var pct=entra>0?contas/entra*100:0,neg=sobra<0;
   var p=plano(),at=atraso();
   var hr=new Date().getHours(),saud=hr<12?'Bom dia':(hr<18?'Boa tarde':'Boa noite');
@@ -398,7 +433,8 @@ function viewHoje(){
     [10,20].map(function(d){
       var s=B[d].sobra;
       return '<button data-a="tab" data-v="venc"><small>a pagar no dia '+d+'</small>'+
-       '<b class="num">'+M(B[d].contas)+'</b></button>';
+       '<b class="num">'+M(B[d].contas)+'</b>'+
+       (B[d].pago?'<small class="pos">já pago '+M(B[d].pago)+' ✓</small>':'')+'</button>';
     }).join('')+'</div>';
   h+='<div class="quick">'+
     [['add-desp','🧾','Gasto'],['add-rec','💵','Receita'],['debt-add','📄','Dívida'],['tab-dividas','🎯','Plano']]
@@ -449,6 +485,10 @@ function viewHoje(){
       ' — o cobrado é '+M(p.cobrado)+', economia de <b class="num pos">'+M(p.cobrado-p.total)+'</b>.</p>'+
       '<button class="btn primary block" style="margin-top:14px" data-a="tab" data-v="dividas">Ver o plano</button></section>';
   }
+  var bd=backupDias();
+  if(!demo&&(bd===null||bd>14))h+='<p class="small muted" style="text-align:center">⚠️ '+
+    (bd===null?'Você ainda não baixou um backup dos seus dados.':'Faz '+bd+' dias do último backup.')+
+    ' <button data-a="tab" data-v="mais" style="background:none;border:0;color:var(--green);font:600 13px var(--fb);cursor:pointer;padding:0">Baixar em Mais</button></p>';
   if(demo)h+='<p class="small muted" style="text-align:center">Prévia com dados de exemplo — nada aqui mexe nos seus dados.</p>';
   return h;
 }
@@ -466,31 +506,41 @@ function viewMes(){
     return d.situ!=='atraso'&&!d.quitada&&(!d.exemplo||demo)&&(d.restantes==null||off<d.restantes)});
   var dg=demo?[]:diariasGroups();
   var aReceber=sum(dg,function(g){return g.total});
+  function checkPago(t){
+    var pg=estaPago(t,ym);
+    return '<button class="check" data-a="tx-pago" data-id="'+esc(t.id)+'" aria-pressed="'+pg+'" '+
+     'aria-label="'+(pg?'Desmarcar como pago':'Marcar como pago')+': '+esc(t.desc)+'">'+(pg?'✓':'')+'</button>';
+  }
   function linha(t){
-    var rec=t.tipo==='receita';
-    return '<div class="row" data-a="tx-edit" data-id="'+esc(t.id)+'" style="padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer">'+
-     '<span><b>'+esc(t.desc)+'</b><div class="small muted">dia '+effDay(t,ym)+(t.cat?' · '+esc(t.cat):'')+(t.dv?' · veio do Diárias':'')+'</div></span>'+
-     '<span style="text-align:right"><b class="num '+(rec?'pos':'')+'">'+(rec?'+ ':'− ')+M(cts(t.valor))+'</b><br>'+
+    var rec=t.tipo==='receita',pg=!rec&&estaPago(t,ym);
+    return '<div class="row'+(pg?' paga':'')+'" data-a="tx-edit" data-id="'+esc(t.id)+'" style="padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer">'+
+     (rec?'':checkPago(t))+
+     '<span style="flex:1;min-width:0"><b class="nome">'+esc(t.desc)+'</b><div class="small muted">dia '+effDay(t,ym)+(t.cat?' · '+esc(t.cat):'')+(t.dv?' · veio do Diárias':'')+(pg?' · pago ✓':'')+'</div></span>'+
+     '<span style="text-align:right"><b class="num '+(rec?'pos':'')+'">'+(rec?'+ ':'− ')+M(cts(t.valor))+'</b>'+
      '</span></div>';
   }
   function grupo(titulo,icone,lista,total,acao,rotuloAcao){
+    var pagoG=sum(lista.filter(function(t){return t.tipo==='despesa'&&estaPago(t,ym)}),function(t){return cts(t.valor)});
     return '<section class="card"><div class="row"><h2>'+icone+' '+titulo+'</h2>'+
-     '<b class="num" style="font:600 20px var(--fd)">'+M(total)+'</b></div>'+
+     '<span style="text-align:right"><b class="num" style="font:600 20px var(--fd)">'+M(total-pagoG)+'</b>'+
+     (pagoG?'<div class="small muted">a pagar · pago '+M(pagoG)+' ✓</div>':'')+'</span></div>'+
      (lista.length?lista.slice().sort(function(a,b){return effDay(a,ym)-effDay(b,ym)}).map(linha).join('')
        :'<p class="small muted" style="margin-top:8px">Nada aqui neste mês.</p>')+
      '<button class="btn block" style="margin-top:12px" data-a="'+acao+'">'+rotuloAcao+'</button></section>';
   }
   /* Cobertura: contas de cada vencimento contra o que já entrou + o que o Diárias garante */
-  function cobertura(dia,entra,contas,extra){
-    var disp=entra+(extra||0),falta=contas-disp;
-    var pct=contas>0?clamp(disp/contas*100,0,100):100;
+  function cobertura(dia,entra,contas,extra,pago){
+    pago=pago||0;
+    var disp=entra+(extra||0)-pago,falta=contas-disp,tot=contas+pago;
+    var pct=tot>0?clamp((tot-Math.max(falta,0))/tot*100,0,100):100;
     return '<div style="margin-top:16px"><div class="row"><b>Dia '+dia+'</b>'+
      '<span class="pill '+(falta>0?'warn':'ok')+'">'+(falta>0?'faltam '+M(falta):'coberto ✓')+'</span></div>'+
      '<div class="bar" style="margin-top:8px" role="img" aria-label="'+Math.round(pct)+'% coberto"><i class="'+(falta>0?'gold':'')+'" style="width:'+pct+'%"></i></div>'+
-     '<p class="small" style="opacity:.85;margin:6px 0 0">contas '+M(contas)+' · já garantido '+M(disp)+'</p></div>';
+     '<p class="small" style="opacity:.85;margin:6px 0 0">a pagar '+M(contas)+(pago?' · já pago '+M(pago)+' ✓':'')+' · garantido '+M(Math.max(disp,0))+'</p></div>';
   }
   var garantido=B[10].entra+B[20].entra+aReceber;
-  var contasTot=B[10].contas+B[20].contas;
+  var contasTot=B[10].contasTot+B[20].contasTot;
+  var proj=ym>curYM()?projecaoReceita():null;
   var faltaTot=contasTot-garantido;
   var h='<p class="eyebrow">Seu dinheiro, sem confusão</p><h1 style="margin:4px 0 16px">Meu mês</h1>';
   h+='<div class="chips" style="margin-bottom:14px">'+
@@ -501,8 +551,11 @@ function viewMes(){
    '<div class="big num">'+M(Math.abs(faltaTot))+'</div>'+
    '<p>Você recebe durante o mês, então aqui não tem “sobra” inventada: '+
    'é o que já entrou + o que o Diárias garante, contra as contas do dia 10 e 20.</p>'+
-   cobertura(10,B[10].entra,B[10].contas,0)+
-   cobertura(20,B[20].entra,B[20].contas,Math.max(B[10].entra-B[10].contas,0)+aReceber)+
+   cobertura(10,B[10].entra,B[10].contas,0,B[10].pago)+
+   cobertura(20,B[20].entra,B[20].contas,Math.max(B[10].entra-B[10].contasTot,0)+aReceber,B[20].pago)+
+   (proj?'<p class="small" style="opacity:.9;margin-top:14px">📈 Estimativa: se entrar a média dos últimos '+proj.meses+
+     (proj.meses===1?' mês':' meses')+' (~'+M(proj.valor)+'), '+
+     (proj.valor>=contasTot?'o mês fecha com folga de '+M(proj.valor-contasTot)+'.':'ainda faltariam '+M(contasTot-proj.valor)+'.')+'</p>':'')+
    '</section>';
   /* Sincronização com o Diárias, sempre visível */
   h+='<section class="card"><div class="row"><h2>🔄 Diárias</h2>'+
@@ -521,11 +574,12 @@ function viewMes(){
   h+=grupo('Receitas','💵',receitas,sum(receitas,function(t){return cts(t.valor)}),'add-rec','+ Nova receita');
   h+=grupo('Contas fixas','🧾',fixas,sum(fixas,function(t){return cts(t.valor)}),'add-desp','+ Nova conta');
   h+='<section class="card"><div class="row"><h2>📄 Parceladas</h2>'+
-   '<b class="num" style="font:600 20px var(--fd)">'+M(sum(parceladas,function(d){return cts(d.parcela)})+sum(parceladasTx.filter(function(t){return occurs(t,ym)}),function(t){return cts(t.valor)}))+'</b></div>'+
+   '<b class="num" style="font:600 20px var(--fd)">'+M(sum(parceladas,function(d){return cts(d.parcela)})+sum(parceladasTx.filter(function(t){return occurs(t,ym)&&!estaPago(t,ym)}),function(t){return cts(t.valor)}))+'</b></div>'+
    (parceladasTx.length?parceladasTx.map(function(t){
-     var feita=diffYM(t.mes,ym)+1;var futura=t.mes>ym;
-     return '<div class="row" data-a="tx-edit" data-id="'+esc(t.id)+'" style="padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer">'+
-      '<span><b>'+esc(t.desc)+'</b><div class="small muted">'+(futura?'começa em '+monthLabel(t.mes)+' · '+t.meses+' parcelas':'vence dia '+effDay(t,ym)+' · parcela '+feita+' de '+t.meses)+'</div></span>'+
+     var feita=diffYM(t.mes,ym)+1;var futura=t.mes>ym;var pg=!futura&&estaPago(t,ym);
+     return '<div class="row'+(pg?' paga':'')+'" data-a="tx-edit" data-id="'+esc(t.id)+'" style="padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer">'+
+      (futura?'':checkPago(t))+
+      '<span style="flex:1;min-width:0"><b class="nome">'+esc(t.desc)+'</b><div class="small muted">'+(futura?'começa em '+monthLabel(t.mes)+' · '+t.meses+' parcelas':'vence dia '+effDay(t,ym)+' · parcela '+feita+' de '+t.meses)+(pg?' · pago ✓':'')+'</div></span>'+
       '<span style="text-align:right"><b class="num">− '+M(cts(t.valor))+'</b>'+
       '</span></div>'}).join(''):'')+
    (parceladas.length?parceladas.map(function(d){
@@ -543,12 +597,13 @@ function viewMes(){
   for(var i=1;i<=6;i++){
     var ym2=addYM(curYM(),i),B2=vencimentos(ym2);
     var c2=B2[10].contas+B2[20].contas,e2=B2[10].entra+B2[20].entra;
+    var pj=projecaoReceita();
     futuros+='<div class="row" style="padding:11px 0;border-bottom:1px solid var(--line)">'+
      '<button data-a="venc-month" data-v="'+ym2+'" style="background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0">'+
      '<b>'+monthLabel(ym2)+'</b><div class="small muted">contas conhecidas '+M(c2)+'</div></button>'+
-     '<span class="small muted">receita entra durante o mês</span></div>';
+     '<span class="small muted" style="text-align:right">'+(pj?'receita estimada ~'+M(pj.valor)+'<br><span class="'+(pj.valor>=c2?'pos':'neg')+'">'+(pj.valor>=c2?'folga ~'+M(pj.valor-c2):'faltam ~'+M(c2-pj.valor))+'</span>':'receita entra durante o mês')+'</span></div>';
   }
-  h+='<section class="card"><h2>Próximos meses</h2><p class="small muted">Só as contas que já dá para saber: fixas e parcelas. Toca num mês para abrir.</p>'+futuros+'</section>';
+  h+='<section class="card"><h2>Próximos meses</h2><p class="small muted">Contas conhecidas (fixas e parcelas) e receita estimada pela média dos últimos 3 meses — estimativa, não promessa. Toca num mês para abrir.</p>'+futuros+'</section>';
   return h;
 }
 function ini(nome){return nome.trim().split(/\s+/).slice(0,2).map(function(w){return w[0]}).join('').toUpperCase()}
@@ -577,11 +632,29 @@ function viewDividas(){
         (o.d.neg?'Negativada':'Em atraso')+' · cobrado '+M(cts(o.d.saldo))+'</div></div>'+
         '<div style="text-align:right"><b class="num" style="font:600 19px var(--fd)">'+M(o.custo)+'</b>'+
         '<div class="small muted">para quitar</div></div></div>'+
-        (eco>0?'<div class="row small"><span class="pill ok">economia '+M(eco)+'</span>'+
-          '<span class="muted">'+(o.mes===null?'defina a verba mensal':(o.mes===0?'quitar agora':'quitar em '+nomeLimpo(o.mes)))+'</span></div>':'')+
+        '<div class="row small"><span style="display:flex;gap:6px;flex-wrap:wrap">'+
+          (eco>0?'<span class="pill ok">economia '+M(eco)+'</span>':'')+ofertaSelo(o.d)+'</span>'+
+          '<span class="muted">'+(o.mes===null?'defina a verba mensal':(o.mes===0?'quitar agora':'quitar em '+nomeLimpo(o.mes)))+'</span></div>'+
         '</div>'}).join('')+
      '<div class="field" style="margin-top:16px"><label for="verba">Quanto dá para separar por mês para o plano?</label>'+
-     '<input id="verba" data-f="verba" inputmode="decimal" value="'+(perfilVerba()||'')+'" placeholder="Ex.: 600"></div></section>';
+     '<input id="verba" data-f="verba" inputmode="decimal" value="'+(perfilVerba()||'')+'" placeholder="Ex.: 600"></div>'+
+     (function(){
+       var pb=plano(null,'barata'),pd=plano(null,'desconto');
+       var verba=cts(perfilVerba()),agora=ui.perfil==='esposa'?0:cts(state.agora);
+       function quando(pl){return verba<=0&&agora<pl.total?'defina a verba':(pl.meses===0?'agora':nomeLimpo(pl.meses))}
+       function precisa(n){return Math.max(Math.ceil((p.total-agora)/n),0)}
+       return '<h2 style="margin-top:20px">Simulador</h2>'+
+        '<p class="small muted">Com a verba atual, quando o nome limpa em cada estratégia:</p>'+
+        '<div class="sim">'+
+        '<div><div class="eyebrow">Mais barata primeiro</div><b style="font:600 18px var(--fd)">'+quando(pb)+'</b>'+
+        '<div class="small muted">'+(verba>0?pb.meses+(pb.meses===1?' mês':' meses')+' guardando '+M(verba)+'/mês':'sem verba definida')+'</div></div>'+
+        '<div><div class="eyebrow">Maior desconto</div><b style="font:600 18px var(--fd)">'+quando(pd)+'</b>'+
+        '<div class="small muted">'+(verba>0?pd.meses+(pd.meses===1?' mês':' meses')+' guardando '+M(verba)+'/mês':'sem verba definida')+'</div></div></div>'+
+        '<p class="small muted" style="margin-top:12px">Para limpar em <b>6 meses</b>, guardar <b class="num">'+M(precisa(6))+'/mês</b> · '+
+        'em <b>12 meses</b>, <b class="num">'+M(precisa(12))+'/mês</b>.'+
+        (agora?' (já contando os '+M(agora)+' guardados)':'')+'</p>';
+     })()+
+     '</section>';
   }
   if(di.length){
     h+='<section class="card"><h2>Parcelas em dia</h2><p class="small muted">Essas já entram sozinhas nos vencimentos do dia 10 e 20.</p>'+
@@ -626,8 +699,14 @@ function viewMais(){
    'Resumo do mês para compartilhar e lembretes dos vencimentos no calendário do celular.</p>'+
    '<button class="btn primary block" data-a="relatorio">Compartilhar resumo do mês</button>'+
    '<button class="btn block" style="margin-top:10px" data-a="lembretes">Baixar lembretes (.ics)</button></section>'+
-   '<section class="card"><h2>Backup</h2><p class="small muted" style="margin:6px 0 14px">'+
-   'Baixa uma cópia dos seus dados em arquivo, para guardar onde quiser.</p>'+
+   '<section class="card"><h2>Backup</h2>'+
+   (function(){var bd=backupDias();
+     if(bd===null)return '<p style="margin:10px 0 14px"><span class="pill warn">nenhum backup baixado ainda</span></p>'+
+      '<p class="small muted" style="margin:0 0 14px">Seus dados moram só neste aparelho. Baixa uma cópia em arquivo e guarda onde quiser — é o que te salva se o celular quebrar.</p>';
+     var quando=bd===0?'hoje':(bd===1?'ontem':'há '+bd+' dias');
+     return '<p style="margin:10px 0 14px"><span class="pill '+(bd>7?'warn':'ok')+'">último backup '+quando+'</span></p>'+
+      (bd>7?'<p class="small muted" style="margin:0 0 14px">Passou de uma semana. Baixa um novo para não correr risco.</p>':'');
+   })()+
    '<button class="btn primary block" data-a="backup">Baixar backup agora</button>'+
    '<button class="btn block" style="margin-top:10px" data-a="restore">Restaurar de um backup</button>'+
    '<input type="file" id="restore-file" accept="application/json,.json" hidden></section>'+
@@ -678,7 +757,8 @@ function openDebt(d){
    '<button data-a="d-situ" data-v="dia" aria-pressed="'+(d.situ!=='atraso')+'">Parcelada em dia</button></div>'+
    '<div class="field"><label for="d-saldo">Valor cobrado / saldo (R$)</label><input id="d-saldo" inputmode="decimal" value="'+(d.saldo||'')+'"></div>'+
    (d.situ==='atraso'
-     ?'<div class="field"><label for="d-quit">Oferta para quitar à vista (R$, se tiver)</label><input id="d-quit" inputmode="decimal" value="'+(d.quit||'')+'"></div>'
+     ?'<div class="field"><label for="d-quit">Oferta para quitar à vista (R$, se tiver)</label><input id="d-quit" inputmode="decimal" value="'+(d.quit||'')+'"></div>'+
+      '<div class="field"><label for="d-oferta">Oferta válida até (opcional)</label><input type="date" id="d-oferta" value="'+(d.ofertaAte||'')+'"></div>'
      :'<div class="field"><label for="d-parcela">Parcela mensal (R$)</label><input id="d-parcela" inputmode="decimal" value="'+(d.parcela||'')+'"></div>'+
       '<div class="field"><label for="d-juros">Juros ao mês (%)</label><input id="d-juros" inputmode="decimal" value="'+(d.juros||'')+'"></div>')+
    '<div class="field"><label for="d-dia">Vence no dia</label><select id="d-dia">'+
@@ -705,6 +785,14 @@ var A={
     demo=false;save();closeSheet();render();
     if(apagado){ui.ultimoApagado=apagado;toast('Apaguei “'+apagado.desc+'” ('+M(cts(apagado.valor))+')','Desfazer')}
     else toast('Lançamento apagado');
+  },
+  'tx-pago':function(t){
+    var tx=state.tx.filter(function(x){return x.id===t.dataset.id})[0];if(!tx)return;
+    tx.pg=tx.pg||{};
+    if(tx.pg[ui.ym]){delete tx.pg[ui.ym];toast('Desmarcado: '+tx.desc+' voltou para o a pagar.')}
+    else{tx.pg[ui.ym]=true;toast('Pago ✓ '+tx.desc+' ('+M(cts(tx.valor))+')')}
+    if(!tx.exemplo)demo=false;
+    save();render();
   },
   'toast-acao':function(){
     if(ui.ultimoApagado){state.tx.push(ui.ultimoApagado);ui.ultimoApagado=null;save();render();toast('Voltou!')}
@@ -783,21 +871,24 @@ var A={
     demo=false;save();closeSheet();render();toast(x.editId?'Alterações salvas':(parcelas>1?parcelas+' parcelas lançadas, uma por mês':'Lançamento salvo'));
   },
   'd-situ':function(t){
-    var d={nome:document.getElementById('d-nome').value,situ:t.dataset.v,
-      saldo:document.getElementById('d-saldo').value,dia:+document.getElementById('d-dia').value};
+    function val(id){var e=document.getElementById(id);return e?e.value:''}
+    var d={nome:val('d-nome'),situ:t.dataset.v,saldo:val('d-saldo'),dia:+val('d-dia'),
+      quit:val('d-quit'),ofertaAte:val('d-oferta'),parcela:val('d-parcela'),juros:val('d-juros')};
     var id=ui.sheet.id;openDebt(d);ui.sheet.id=id;
   },
   'debt-save':function(){
     var nome=document.getElementById('d-nome').value.trim();
     if(!nome){toast('Dá um nome para a dívida.');return}
     var situ=ui.sheet.situ||'atraso';
+    var old=perfilDebts().filter(function(x){return x.id===ui.sheet.id})[0];
     var rec={id:ui.sheet.id||uid(),nome:nome,situ:situ,
       saldo:money(document.getElementById('d-saldo').value),
       quit:situ==='atraso'?money((document.getElementById('d-quit')||{}).value):0,
-      parcela:situ==='dia'?money((document.getElementById('d-parcela')||{}).value):0,
-      juros:situ==='dia'?money((document.getElementById('d-juros')||{}).value):0,
-      dia:+document.getElementById('d-dia').value,restantes:null,neg:false,desde:'',venc:'',acordo:null};
-    var old=perfilDebts().filter(function(x){return x.id===rec.id})[0];
+      ofertaAte:situ==='atraso'?(((document.getElementById('d-oferta')||{}).value)||''):((old&&old.ofertaAte)||''),
+      parcela:situ==='dia'?money((document.getElementById('d-parcela')||{}).value):((old&&old.parcela)||0),
+      juros:situ==='dia'?money((document.getElementById('d-juros')||{}).value):((old&&old.juros)||0),
+      dia:+document.getElementById('d-dia').value,
+      restantes:old?old.restantes:null,neg:old?old.neg:false,desde:old?old.desde:'',venc:old?old.venc:'',acordo:old?old.acordo:null};
     if(old)Object.assign(old,rec);else perfilDebts().push(rec);
     demo=false;save();closeSheet();render();toast('Dívida salva');
   },
@@ -815,9 +906,11 @@ var A={
   },
   restore:function(){document.getElementById('restore-file').click()},
   backup:function(){
+    if(!demo){state.ultimoBackup=new Date().toISOString().slice(0,10);save()}
     var blob=new Blob([JSON.stringify(state,null,1)],{type:'application/json'});
     var a=document.createElement('a');a.href=URL.createObjectURL(blob);
     a.download='respira-backup.json';a.click();setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
+    render();toast('Backup baixado. Guarda esse arquivo num lugar seguro.');
   }
 };
 document.addEventListener('click',function(e){
@@ -867,8 +960,9 @@ function render(){
   document.getElementById('app').innerHTML=v;
   document.getElementById('nav').innerHTML=NAV.map(function(n){
     if(n[0]==='add')return '<button class="fab" data-a="add" aria-label="Novo lançamento">+</button>';
+    var bd=backupDias(),selo=n[0]==='mais'&&!demo&&(bd===null||bd>7);
     return '<button data-a="tab" data-v="'+n[0]+'" aria-current="'+(ui.tab===n[0]?'page':'false')+'">'+
-     '<span aria-hidden="true" style="font-size:19px">'+n[2]+'</span>'+n[1]+'</button>';
+     '<span aria-hidden="true" style="font-size:19px">'+n[2]+'</span>'+n[1]+(selo?'<span class="dot" aria-label="backup atrasado"></span>':'')+'</button>';
   }).join('');
   if(ui.tab!==ultimaAba){window.scrollTo(0,0);ultimaAba=ui.tab}
   else window.scrollTo(0,y);
