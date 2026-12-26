@@ -468,8 +468,8 @@ function viewMes(){
   var aReceber=sum(dg,function(g){return g.total});
   function linha(t){
     var rec=t.tipo==='receita';
-    return '<div class="row" style="padding:11px 0;border-bottom:1px solid var(--line)">'+
-     '<span><button data-a="tx-edit" data-id="'+esc(t.id)+'" style="background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0"><b>'+esc(t.desc)+' ✏️</b></button><div class="small muted">dia '+effDay(t,ym)+(t.cat?' · '+esc(t.cat):'')+(t.dv?' · veio do Diárias':'')+'</div></span>'+
+    return '<div class="row" data-a="tx-edit" data-id="'+esc(t.id)+'" style="padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer">'+
+     '<span><b>'+esc(t.desc)+'</b><div class="small muted">dia '+effDay(t,ym)+(t.cat?' · '+esc(t.cat):'')+(t.dv?' · veio do Diárias':'')+'</div></span>'+
      '<span style="text-align:right"><b class="num '+(rec?'pos':'')+'">'+(rec?'+ ':'− ')+M(cts(t.valor))+'</b><br>'+
      '<button data-a="tx-del" data-id="'+esc(t.id)+'" style="background:none;border:0;color:var(--red);font:600 13px var(--fb);cursor:pointer;padding:4px">apagar</button></span></div>';
   }
@@ -524,8 +524,8 @@ function viewMes(){
    '<b class="num" style="font:600 20px var(--fd)">'+M(sum(parceladas,function(d){return cts(d.parcela)})+sum(parceladasTx.filter(function(t){return occurs(t,ym)}),function(t){return cts(t.valor)}))+'</b></div>'+
    (parceladasTx.length?parceladasTx.map(function(t){
      var feita=diffYM(t.mes,ym)+1;var futura=t.mes>ym;
-     return '<div class="row" style="padding:11px 0;border-bottom:1px solid var(--line)">'+
-      '<span><button data-a="tx-edit" data-id="'+esc(t.id)+'" style="background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0"><b>'+esc(t.desc)+' ✏️</b></button><div class="small muted">'+(futura?'começa em '+monthLabel(t.mes)+' · '+t.meses+' parcelas':'vence dia '+effDay(t,ym)+' · parcela '+feita+' de '+t.meses)+'</div></span>'+
+     return '<div class="row" data-a="tx-edit" data-id="'+esc(t.id)+'" style="padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer">'+
+      '<span><b>'+esc(t.desc)+'</b><div class="small muted">'+(futura?'começa em '+monthLabel(t.mes)+' · '+t.meses+' parcelas':'vence dia '+effDay(t,ym)+' · parcela '+feita+' de '+t.meses)+'</div></span>'+
       '<span style="text-align:right"><b class="num">− '+M(cts(t.valor))+'</b><br>'+
       '<button data-a="tx-del" data-id="'+esc(t.id)+'" style="background:none;border:0;color:var(--red);font:600 13px var(--fb);cursor:pointer;padding:4px">apagar</button></span></div>'}).join(''):'')+
    (parceladas.length?parceladas.map(function(d){
