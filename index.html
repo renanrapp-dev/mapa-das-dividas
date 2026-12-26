@@ -842,7 +842,14 @@ document.addEventListener('change',function(e){
     reader.onload=function(){
       try{
         var data=JSON.parse(reader.result);
-        if(data&&data.esposa&&Array.isArray(data.esposa.debts)&&!Array.isArray(data.tx)){
+        if(data&&Array.isArray(data.adicionarTx)){
+          var novos=0;
+          data.adicionarTx.forEach(function(t){
+            if(!state.tx.some(function(x){return x.desc===t.desc&&x.valor===t.valor&&x.mes===t.mes})){
+              t.id=uid();state.tx.push(t);novos++}});
+          demo=false;save();ui.tab='venc';render();
+          toast(novos?novos+' conta(s) adicionada(s).':'Essa conta já estava no app.');
+        }else if(data&&data.esposa&&Array.isArray(data.esposa.debts)&&!Array.isArray(data.tx)){
           state.esposa=Object.assign({},state.esposa,data.esposa);
           demo=false;save();ui.tab='dividas';ui.perfil='esposa';render();
           toast('Plano da '+(state.esposa.nome||'Inayane')+' importado: '+state.esposa.debts.length+' dívida(s). O seu não foi tocado.');
