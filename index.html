@@ -611,34 +611,11 @@ function viewDividas(){
   return h;
 }
 
-function conferirHTML(){
-  var linhas=[];
-  state.tx.forEach(function(t){
-    if(t.exemplo&&!demo)return;
-    var onde=t.tipo==='receita'?'Receitas':(t.meses>0?'Parceladas':(t.rec?'Contas fixas':'Gastos do mês'));
-    linhas.push('<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line)">'+
-     '<span><b>'+esc(t.desc)+'</b><div class="small muted">'+onde+' · começa '+monthLabel(t.mes)+
-     ' · dia '+t.dia+(t.meses>0?' · '+t.meses+' parcelas':'')+(t.rec&&!t.meses?' · todo mês':'')+'</div></span>'+
-     '<b class="num">'+M(cts(t.valor))+'</b></div>');
-  });
-  state.debts.forEach(function(d){
-    if(d.exemplo&&!demo)return;
-    linhas.push('<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line)">'+
-     '<span><b>'+esc(d.nome)+'</b><div class="small muted">'+
-     (d.quitada?'quitada':(d.situ==='atraso'?'dívida em atraso':'dívida parcelada · vence dia '+(d.dia||1)+
-       (d.restantes!=null?' · faltam '+d.restantes+' parcelas':'')))+'</div></span>'+
-     '<b class="num">'+M(cts(d.situ==='atraso'?d.saldo:d.parcela))+'</b></div>');
-  });
-  return '<section class="card"><h2>Conferir cadastros</h2>'+
-   '<p class="small muted" style="margin:4px 0 8px">Tudo que está salvo no app e onde cada item aparece.</p>'+
-   (linhas.length?linhas.join(''):'<p class="small muted">Nada cadastrado.</p>')+'</section>';
-}
 function viewMais(){
   return '<p class="eyebrow">Seus dados, suas regras</p><h1 style="margin:4px 0 16px">Mais</h1>'+
    '<section class="card"><h2>De onde vêm os dados</h2><p class="small muted" style="margin-top:6px">'+
    'O Respira lê os mesmos dados do seu Mapa das Dívidas, guardados só neste aparelho. '+
    'Nada sai daqui, nada de assinatura, nada de banco conectado.</p></section>'+
-   conferirHTML()+
    '<section class="card"><h2>Onde foi o dinheiro</h2>'+
    (function(){var cs=categoriasMes();var tot=sum(cs,function(c){return c.v});
      return cs.length?cs.slice(0,5).map(function(c){return '<div style="margin-top:12px"><div class="row small"><span><b>'+esc(c.cat)+'</b></span>'+
