@@ -443,7 +443,7 @@ function viewHoje(){
 
   /* gráfico interativo: rola para o lado, 6 meses para trás e 12 para frente */
   var serie=[];for(var gi=-6;gi<12;gi++){var gym=addYM(curYM(),gi),gB=vencimentos(gym);
-    serie.push({ym:gym,v:gB[10].contas+gB[20].contas,atual:gi===0})}
+    serie.push({ym:gym,v:gB[10].contasTot+gB[20].contasTot,atual:gi===0})}
   var gmax=Math.max.apply(null,serie.map(function(x){return x.v}).concat([1]));
   var W=serie.length*64,H=110;
   var pts=serie.map(function(x,i){return (i*64+32)+','+(92-x.v/gmax*76)}).join(' ');
