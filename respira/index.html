@@ -278,7 +278,7 @@ function dia(perfil){return perfilDebts(perfil).filter(function(d){return d.situ
 function quitadas(perfil){return perfilDebts(perfil).filter(function(d){return d.quitada&&(!d.exemplo||demo)})}
 function quitarC(d){return cts(d.quit)>0?cts(d.quit):cts(d.saldo)}
 function plano(perfil,estForcada){
-  var est=estForcada||((perfil||ui.perfil)==='esposa'?'barata':(state.estrategia||'barata'));
+  var est=estForcada||'barata';
   var at=atraso(perfil).slice().sort(function(a,b){
     if(est==='desconto')return (cts(b.saldo)-quitarC(b))-(cts(a.saldo)-quitarC(a));
     return quitarC(a)-quitarC(b)});
@@ -297,7 +297,7 @@ function nomeLimpo(meses){
 }
 
 /* ---------- telas ---------- */
-var ui={tab:'hoje',ym:curYM(),sheet:null,perfil:'renan'};
+var ui={tab:'hoje',ym:curYM(),sheet:null,perfil:'renan',divAba:'ativas'};
 function ring(pct){
   var C=2*Math.PI*18,off=C*(1-clamp(pct,0,100)/100);
   return '<svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle class="bg" cx="22" cy="22" r="18"/>'+
@@ -639,16 +639,28 @@ function viewDividas(){
    '<div class="chips" style="margin-bottom:14px" role="tablist" aria-label="Plano de quem">'+
    '<button data-a="perfil" data-v="renan" aria-pressed="'+(ui.perfil==='renan')+'">Renan</button>'+
    '<button data-a="perfil" data-v="esposa" aria-pressed="'+(ui.perfil==='esposa')+'">'+esc(nomeEsposa)+'</button></div>';
+  var qt0=quitadas(),pagoTot=sum(qt0,function(d){return d.pagoValor!=null?cts(d.pagoValor):quitarC(d)});
   if(at.length){
-    h+='<section class="hero"><div class="eyebrow">Para limpar o nome</div><div class="big num">'+M(p.total)+'</div>'+
+    h+='<section class="hero"><div class="eyebrow">Total devido · para limpar o nome</div><div class="big num">'+M(p.total)+'</div>'+
      '<p>Cobrado '+M(p.cobrado)+' · você economiza '+M(p.cobrado-p.total)+
-     (p.meses>0?' · nome limpo em <b>'+nomeLimpo(p.meses)+'</b>':' · dá para quitar agora')+'</p></section>';
-    h+='<section class="card"><h2>Ordem do plano</h2>'+
-     '<div class="chips" style="margin:10px 0">'+
-     '<button data-a="estrategia" data-v="barata" aria-pressed="'+((state.estrategia||'barata')==='barata')+'">Mais barata primeiro</button>'+
-     '<button data-a="estrategia" data-v="desconto" aria-pressed="'+(state.estrategia==='desconto')+'">Maior desconto</button></div>'+
-     '<p class="small muted">'+(state.estrategia==='desconto'?'Ataca primeiro onde o desconto é maior.':'Da mais barata de quitar para a mais cara — cada vitória libera fôlego.')+'</p>'+
-     p.ordem.map(function(o,i){
+     (p.meses>0?' · nome limpo em <b>'+nomeLimpo(p.meses)+'</b>':' · dá para quitar agora')+'</p>'+
+     (qt0.length?'<div style="margin-top:16px;display:flex;align-items:center;gap:10px;background:rgba(18,230,216,.12);border:1px solid rgba(18,230,216,.35);border-radius:16px;padding:12px 16px">'+
+      '<span aria-hidden="true" style="font-size:20px">🏆</span><span class="small">Já pago por você<br><b class="num" style="font-size:19px;color:var(--green)">'+M(pagoTot)+'</b> <span style="opacity:.75">em '+qt0.length+(qt0.length===1?' dívida quitada':' dívidas quitadas')+'</span></span></div>':'')+
+     '</section>';
+    h+='<section class="card"><div class="row"><h2>Ordem do plano</h2>'+
+     '<button class="btn" style="min-height:44px" data-a="div-aba" data-v="'+(ui.divAba==='quitadas'?'ativas':'quitadas')+'" aria-pressed="'+(ui.divAba==='quitadas')+'">🏆 Já paguei'+(qt0.length?' ('+qt0.length+')':'')+'</button></div>'+
+     '<p class="small muted" style="margin-top:6px">Da mais barata de quitar para a mais cara — cada vitória libera fôlego.</p>'+
+     (ui.divAba==='quitadas'?
+       (qt0.length?qt0.map(function(d){var eco=cts(d.saldo)-quitarC(d);return '<div class="debt"><div class="row">'+
+        '<span class="ini ok" aria-hidden="true">✓</span><div style="flex:1;min-width:0"><b>'+esc(d.nome)+'</b>'+
+        '<div class="small muted">'+(function(){var pago=d.pagoValor!=null?cts(d.pagoValor):quitarC(d),dif=pago-quitarC(d);
+          return 'paguei <b class="num">'+M(pago)+'</b>'+(dif===0?' · no valor da oferta':(dif<0?' · '+M(-dif)+' a menos que a oferta 🎉':' · '+M(dif)+' a mais que a oferta'))+
+          (eco>0?' · economia '+M(eco):'')+(d.quitadaEm?' · em '+d.quitadaEm.split('-').reverse().join('/'):'')})()+'</div></div>'+
+        '<button class="btn" data-a="debt-unquit" data-id="'+esc(d.id)+'">Desfazer</button></div></div>'}).join('')+
+        '<p class="small muted" style="margin-top:12px">🏆 Já pagas: <b class="num pos">'+M(pagoTot)+'</b></p>'
+       :'<p class="small muted" style="margin-top:12px">Nenhuma quitada ainda — quando quitar a primeira, ela aparece aqui.</p>')
+     :'')+
+     (ui.divAba==='quitadas'?'':p.ordem.map(function(o,i){
        var eco=cts(o.d.saldo)-o.custo;
        return '<div class="debt" role="button" tabindex="0" data-a="debt-open" data-id="'+esc(o.d.id)+'">'+
         '<div class="row"><span class="ini" aria-hidden="true">'+esc(ini(o.d.nome))+'</span>'+
@@ -659,21 +671,20 @@ function viewDividas(){
         '<div class="row small"><span style="display:flex;gap:6px;flex-wrap:wrap">'+
           (eco>0?'<span class="pill ok">economia '+M(eco)+'</span>':'')+ofertaSelo(o.d)+'</span>'+
           '<span class="muted">'+(o.mes===null?'defina a verba mensal':(o.mes===0?'quitar agora':'quitar em '+nomeLimpo(o.mes)))+'</span></div>'+
-        '</div>'}).join('')+
+        '</div>'}).join(''))+
      '<div class="field" style="margin-top:16px"><label for="verba">Quanto dá para separar por mês para o plano?</label>'+
      '<input id="verba" data-f="verba" inputmode="decimal" value="'+(perfilVerba()||'')+'" placeholder="Ex.: 600"></div>'+
      (function(){
-       var pb=plano(null,'barata'),pd=plano(null,'desconto');
+       var pb=plano(null,'barata');
        var verba=cts(perfilVerba()),agora=ui.perfil==='esposa'?0:cts(state.agora);
        function quando(pl){return verba<=0&&agora<pl.total?'defina a verba':(pl.meses===0?'agora':nomeLimpo(pl.meses))}
        function precisa(n){return Math.max(Math.ceil((p.total-agora)/n),0)}
        return '<h2 style="margin-top:20px">Simulador</h2>'+
-        '<p class="small muted">Com a verba atual, quando o nome limpa em cada estratégia:</p>'+
+        '<p class="small muted">Com a verba atual, quando o nome limpa:</p>'+
         '<div class="sim">'+
         '<div><div class="eyebrow">Mais barata primeiro</div><b style="font:600 18px var(--fd)">'+quando(pb)+'</b>'+
         '<div class="small muted">'+(verba>0?pb.meses+(pb.meses===1?' mês':' meses')+' guardando '+M(verba)+'/mês':'sem verba definida')+'</div></div>'+
-        '<div><div class="eyebrow">Maior desconto</div><b style="font:600 18px var(--fd)">'+quando(pd)+'</b>'+
-        '<div class="small muted">'+(verba>0?pd.meses+(pd.meses===1?' mês':' meses')+' guardando '+M(verba)+'/mês':'sem verba definida')+'</div></div></div>'+
+        '</div>'+
         '<p class="small muted" style="margin-top:12px">Para limpar em <b>6 meses</b>, guardar <b class="num">'+M(precisa(6))+'/mês</b> · '+
         'em <b>12 meses</b>, <b class="num">'+M(precisa(12))+'/mês</b>.'+
         (agora?' (já contando os '+M(agora)+' guardados)':'')+'</p>';
@@ -696,12 +707,6 @@ function viewDividas(){
   if(!at.length&&!di.length)
     h+='<section class="card empty"><div class="big-ic" aria-hidden="true">🌿</div><h2>Nenhuma dívida</h2>'+
      '<p class="small muted">'+(ui.perfil==='esposa'?'Plano zerado, pronto para preencher: cadastra as dívidas dela e a gente monta o plano.':'Se aparecer alguma, cadastra aqui e a gente monta o plano.')+'</p></section>';
-  var qt=quitadas();
-  if(qt.length)h+='<section class="card"><h2>Quitadas 🏆</h2><p class="small muted">Vitórias suas — saíram do plano e do nome.</p>'+
-   qt.map(function(d){var eco=cts(d.saldo)-quitarC(d);return '<div class="debt"><div class="row">'+
-    '<span class="ini ok" aria-hidden="true">✓</span><div style="flex:1;min-width:0"><b>'+esc(d.nome)+'</b>'+
-    '<div class="small muted">quitado por '+M(quitarC(d))+(eco>0?' · economia '+M(eco):'')+'</div></div>'+
-    '<button class="btn" data-a="debt-unquit" data-id="'+esc(d.id)+'">Desfazer</button></div></div>'}).join('')+'</section>';
   if(ui.perfil==='esposa')h+='<section class="card"><div class="field" style="margin:0"><label for="esposa-nome">Nome dela na aba</label>'+
    '<input id="esposa-nome" data-f="esposa-nome" value="'+esc(nomeEsposa)+'"></div></section>';
   h+='<button class="btn primary block" data-a="debt-add">Adicionar dívida</button>';
@@ -788,7 +793,9 @@ function openDebt(d){
    '<div class="field"><label for="d-dia">Vence no dia</label><select id="d-dia">'+
      [5,10,15,20,25,28].map(function(n){return '<option value="'+n+'"'+((d.dia||10)===n?' selected':'')+'>'+n+'</option>'}).join('')+'</select></div>'+
    '<button class="btn primary block" data-a="debt-save">Salvar</button>'+
-   (ui.sheet.id&&!d.quitada?'<button class="btn block" style="margin-top:10px" data-a="debt-quit">✓ Quitei essa dívida</button>':'')+
+   (ui.sheet.id&&!d.quitada?'<div class="field" style="margin-top:16px"><label for="d-pago">Quanto você pagou para quitar? (R$)</label>'+
+     '<input id="d-pago" inputmode="decimal" value="'+(quitarC(d)/100).toFixed(2).replace('.',',')+'"></div>'+
+     '<button class="btn block" data-a="debt-quit">✓ Quitei essa dívida</button>':'')+
    (ui.sheet.id?'<button class="btn block" style="margin-top:10px;color:var(--red)" data-a="debt-del">Apagar dívida</button>':''));
   ui.sheet.situ=d.situ;
 }
@@ -798,6 +805,7 @@ function money(v){var n=parseFloat(String(v||'').replace(/\./g,'').replace(',','
 var A={
   tab:function(t){ui.tab=t.dataset.v;render()},
   perfil:function(t){ui.perfil=t.dataset.v;render()},
+  'div-aba':function(t){ui.divAba=t.dataset.v;render()},
   'venc-nav':function(t){ui.ym=+t.dataset.v===0?curYM():addYM(ui.ym,+t.dataset.v);render()},
   'venc-month':function(t){ui.ym=t.dataset.v;render()},
   grafico:function(t){ui.grafico=t.dataset.v;ui.ym=t.dataset.v;render()},
@@ -918,11 +926,14 @@ var A={
   },
   'debt-quit':function(){
     var d=perfilDebts().filter(function(x){return x.id===ui.sheet.id})[0];
-    if(d){d.quitada=true;d.quitadaEm=new Date().toISOString().slice(0,10);if(!d.exemplo)demo=false;save();closeSheet();render();toast('Quitada! Uma a menos no seu nome. 🏆')}
+    if(d){var pv=money((document.getElementById('d-pago')||{}).value);
+      d.quitada=true;d.quitadaEm=new Date().toISOString().slice(0,10);
+      if(pv>0)d.pagoValor=pv;
+      if(!d.exemplo)demo=false;save();closeSheet();render();toast('Quitada por '+M(cts(d.pagoValor||0))+'! Uma a menos no seu nome. 🏆')}
   },
   'debt-unquit':function(t){
     var d=perfilDebts().filter(function(x){return x.id===t.dataset.id})[0];
-    if(d){delete d.quitada;delete d.quitadaEm;demo=false;save();render();toast('Voltou para o plano.')}
+    if(d){delete d.quitada;delete d.quitadaEm;delete d.pagoValor;demo=false;save();render();toast('Voltou para o plano.')}
   },
   'debt-del':function(){
     if(ui.perfil==='esposa')state.esposa.debts=state.esposa.debts.filter(function(x){return x.id!==ui.sheet.id});else state.debts=state.debts.filter(function(x){return x.id!==ui.sheet.id});
