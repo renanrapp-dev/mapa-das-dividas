@@ -258,7 +258,7 @@ function vencimentos(ym){
     else{B[b].contas+=cts(t.valor);B[b].its.push({n:t.desc,d:dia,v:cts(t.valor)})}
   });
   state.debts.forEach(function(d){
-    if(d.situ==='atraso'||d.quitada||(d.exemplo&&!demo))return;
+    if(d.situ==='atraso'||d.quitada||d.acordo||(d.exemplo&&!demo))return;
     var off=diffYM(curYM(),ym);
     if(d.restantes!=null&&off>=d.restantes)return;
     var dia=d.dia||1,b=bucket(dia);
@@ -527,7 +527,7 @@ function viewMes(){
   var gastos=state.tx.filter(function(t){return t.tipo==='despesa'&&!t.rec&&!t.meses&&(t.mes===ym||t.mes>ym)});
   var off=diffYM(curYM(),ym);
   var parceladas=state.debts.filter(function(d){
-    return d.situ!=='atraso'&&!d.quitada&&(!d.exemplo||demo)&&(d.restantes==null||off<d.restantes)});
+    return d.situ!=='atraso'&&!d.quitada&&!d.acordo&&(!d.exemplo||demo)&&(d.restantes==null||off<d.restantes)});
   var dg=demo?[]:diariasGroups();
   var aReceber=sum(dg,function(g){return g.total});
   function checkPago(t){
@@ -633,13 +633,13 @@ function viewMes(){
 function ini(nome){return nome.trim().split(/\s+/).slice(0,2).map(function(w){return w[0]}).join('').toUpperCase()}
 
 function viewDividas(){
-  var p=plano(),at=atraso(),di=dia();
+  var p=plano(),at=atraso(),di=dia().filter(function(d){return !d.acordo}),ac=dia().filter(function(d){return d.acordo});
   var nomeEsposa=(state.esposa&&state.esposa.nome)||'Inayane';
   var h='<p class="eyebrow">Sem sufoco, uma de cada vez</p><h1 style="margin:4px 0 16px">Dívidas</h1>'+
    '<div class="chips" style="margin-bottom:14px" role="tablist" aria-label="Plano de quem">'+
    '<button data-a="perfil" data-v="renan" aria-pressed="'+(ui.perfil==='renan')+'">Renan</button>'+
    '<button data-a="perfil" data-v="esposa" aria-pressed="'+(ui.perfil==='esposa')+'">'+esc(nomeEsposa)+'</button></div>';
-  var qt0=quitadas(),pagoTot=sum(qt0,function(d){return d.pagoValor!=null?cts(d.pagoValor):quitarC(d)});
+  var qt0=quitadas(),pagoTot=sum(qt0,function(d){return d.pagoValor!=null?cts(d.pagoValor):quitarC(d)})+sum(dia(),function(d){return cts(d.pagoAcordo||0)});
   if(at.length){
     h+='<section class="hero"><div class="eyebrow">Total devido · para limpar o nome</div><div class="big num">'+M(p.total)+'</div>'+
      '<p>Cobrado '+M(p.cobrado)+' · você economiza '+M(p.cobrado-p.total)+
@@ -702,9 +702,20 @@ function viewDividas(){
         '<div style="text-align:right"><b class="num" style="font:600 19px var(--fd)">'+M(cts(d.parcela))+'</b>'+
         '<div class="small muted">por mês</div></div></div>'+
         '<div class="row small"><span class="muted">Saldo <b class="num" style="color:var(--ink)">'+M(cts(d.saldo))+'</b></span>'+
-        '<span class="pill gold">'+pf.format(d.juros||0)+'% ao mês</span></div></div>'}).join('')+'</section>';
+        (d.acordo?'<span class="pill ok">🤝 acordo '+d.acordo.parcelas+'x · já pago '+M(cts(d.pagoAcordo||0))+'</span>':'<span class="pill gold">'+pf.format(d.juros||0)+'% ao mês</span>')+
+        '</div><button class="btn block" style="margin-top:10px" data-a="debt-parcela-paga" data-id="'+esc(d.id)+'">✓ Paguei a parcela deste mês</button></div>'}).join('')+'</section>';
   }
-  if(!at.length&&!di.length)
+  if(ac.length){
+    h+='<section class="card"><h2>🤝 Acordos negociados</h2><p class="small muted">Fora do dia 10/20 — você paga por fora, sem mexer no salário.</p>'+
+     ac.map(function(d){
+       return '<div class="debt"><div class="row"><span class="ini ok" aria-hidden="true">🤝</span>'+
+        '<div style="flex:1;min-width:0"><b>'+esc(d.nome)+'</b><div class="small muted">acordo '+d.acordo.parcelas+'x de '+M(cts(d.parcela))+
+        ' · faltam '+(d.restantes!=null?d.restantes:'?')+' · já pago '+M(cts(d.pagoAcordo||0))+'</div></div>'+
+        '<div style="text-align:right"><b class="num" style="font:600 19px var(--fd)">'+M(cts(d.saldo))+'</b>'+
+        '<div class="small muted">restante</div></div></div>'+
+        '<button class="btn block" style="margin-top:10px" data-a="debt-parcela-paga" data-id="'+esc(d.id)+'">✓ Paguei a parcela deste mês</button></div>'}).join('')+'</section>';
+  }
+  if(!at.length&&!di.length&&!ac.length)
     h+='<section class="card empty"><div class="big-ic" aria-hidden="true">🌿</div><h2>Nenhuma dívida</h2>'+
      '<p class="small muted">'+(ui.perfil==='esposa'?'Plano zerado, pronto para preencher: cadastra as dívidas dela e a gente monta o plano.':'Se aparecer alguma, cadastra aqui e a gente monta o plano.')+'</p></section>';
   if(ui.perfil==='esposa')h+='<section class="card"><div class="field" style="margin:0"><label for="esposa-nome">Nome dela na aba</label>'+
@@ -793,6 +804,12 @@ function openDebt(d){
    '<div class="field"><label for="d-dia">Vence no dia</label><select id="d-dia">'+
      [5,10,15,20,25,28].map(function(n){return '<option value="'+n+'"'+((d.dia||10)===n?' selected':'')+'>'+n+'</option>'}).join('')+'</select></div>'+
    '<button class="btn primary block" data-a="debt-save">Salvar</button>'+
+   (ui.sheet.id&&!d.quitada&&d.situ==='atraso'?'<h2 style="margin:20px 0 4px">🤝 Negociei no banco</h2>'+
+     '<p class="small muted" style="margin-bottom:12px">Fez acordo parcelado? Ela sai das atrasadas e fica só aqui nas dívidas — não entra no dia 10/20 nem no seu salário.</p>'+
+     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">'+
+     '<div class="field"><label for="d-ac-parcelas">Parcelas</label><input id="d-ac-parcelas" inputmode="numeric" placeholder="Ex.: 10"></div>'+
+     '<div class="field"><label for="d-ac-valor">Valor da parcela (R$)</label><input id="d-ac-valor" inputmode="decimal" placeholder="Ex.: 100"></div></div>'+
+     '<button class="btn block" data-a="debt-acordo">✓ Negociei — virar parcela mensal</button>':'')+
    (ui.sheet.id&&!d.quitada?'<div class="field" style="margin-top:16px"><label for="d-pago">Quanto você pagou para quitar? (R$)</label>'+
      '<input id="d-pago" inputmode="decimal" value="'+(quitarC(d)/100).toFixed(2).replace('.',',')+'"></div>'+
      '<button class="btn block" data-a="debt-quit">✓ Quitei essa dívida</button>':'')+
@@ -931,6 +948,27 @@ var A={
       if(pv>0)d.pagoValor=pv;
       if(!d.exemplo)demo=false;save();closeSheet();render();toast('Quitada por '+M(cts(d.pagoValor||0))+'! Uma a menos no seu nome. 🏆')}
   },
+  'debt-acordo':function(){
+    var d=perfilDebts().filter(function(x){return x.id===ui.sheet.id})[0];if(!d)return;
+    var n=parseInt((document.getElementById('d-ac-parcelas')||{}).value,10)||0;
+    var v=money((document.getElementById('d-ac-valor')||{}).value);
+    if(n<1||v<=0){toast('Preenche parcelas e valor da parcela.');return}
+    d.situ='dia';d.parcela=v;d.restantes=n;d.saldo=n*v;d.juros=0;
+    d.dia=+document.getElementById('d-dia').value;
+    d.acordo={parcelas:n,valor:v,feitoEm:new Date().toISOString().slice(0,10)};
+    d.pagoAcordo=d.pagoAcordo||0;
+    if(!d.exemplo)demo=false;save();closeSheet();render();
+    toast('Acordo registrado: '+n+'x de '+M(cts(v))+'. Fica só nas dívidas, fora do dia 10/20. 🤝');
+  },
+  'debt-parcela-paga':function(t){
+    var d=perfilDebts().filter(function(x){return x.id===t.dataset.id})[0];if(!d)return;
+    d.pagoAcordo=(d.pagoAcordo||0)+(d.parcela||0);
+    if(d.restantes!=null)d.restantes=Math.max(d.restantes-1,0);
+    d.saldo=Math.max((d.saldo||0)-(d.parcela||0),0);
+    if(d.restantes===0){d.quitada=true;d.quitadaEm=new Date().toISOString().slice(0,10);d.pagoValor=d.pagoAcordo}
+    if(!d.exemplo)demo=false;save();render();
+    toast(d.quitada?'Última parcela! Dívida quitada. 🏆':'Parcela paga. Já pago no acordo: '+M(cts(d.pagoAcordo)));
+  },
   'debt-unquit':function(t){
     var d=perfilDebts().filter(function(x){return x.id===t.dataset.id})[0];
     if(d){delete d.quitada;delete d.quitadaEm;delete d.pagoValor;demo=false;save();render();toast('Voltou para o plano.')}
@@ -958,6 +996,15 @@ document.addEventListener('change',function(e){
     reader.onload=function(){
       try{
         var data=JSON.parse(reader.result);
+        if(data&&Array.isArray(data.adicionarDebts)){
+          var nd=0;
+          data.adicionarDebts.forEach(function(d){
+            if(!state.debts.some(function(x){return x.nome===d.nome&&cts(x.saldo)===cts(d.saldo)})){
+              d.id=uid();state.debts.push(d);nd++}});
+          demo=false;save();ui.tab='dividas';ui.perfil='renan';render();
+          toast(nd?nd+' dívida(s) adicionada(s) ao seu plano.':'Essa dívida já estava no app.');
+          return;
+        }
         if(data&&Array.isArray(data.adicionarTx)){
           var novos=0;
           data.adicionarTx.forEach(function(t){
