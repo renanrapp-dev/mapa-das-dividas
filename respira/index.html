@@ -994,14 +994,14 @@ function render(){
   if(gs)gs.scrollLeft=gx!=null?gx:Math.max(6*64-110,0);
 }
 
-/* gesto: arrastar para o lado na tela inicial troca o mês */
+/* gesto: arrastar para o lado no início e no Meu mês troca o mês */
 var gestoX=null,gestoY=null;
 document.addEventListener('touchstart',function(e){
-  if(ui.tab!=='hoje'||ui.sheet)return;
+  if((ui.tab!=='hoje'&&ui.tab!=='venc')||ui.sheet)return;
   var t=e.changedTouches[0];gestoX=t.clientX;gestoY=t.clientY;
 },{passive:true});
 document.addEventListener('touchend',function(e){
-  if(gestoX==null||ui.tab!=='hoje'||ui.sheet){gestoX=null;return}
+  if(gestoX==null||(ui.tab!=='hoje'&&ui.tab!=='venc')||ui.sheet){gestoX=null;return}
   var t=e.changedTouches[0],dx=t.clientX-gestoX,dy=t.clientY-gestoY;
   gestoX=null;
   if(Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.5)return;
