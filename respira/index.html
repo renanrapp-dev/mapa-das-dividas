@@ -729,6 +729,38 @@ function viewMais(){
    '<section class="card"><h2>De onde vêm os dados</h2><p class="small muted" style="margin-top:6px">'+
    'O Respira lê os mesmos dados do seu Mapa das Dívidas, guardados só neste aparelho. '+
    'Nada sai daqui, nada de assinatura, nada de banco conectado.</p></section>'+
+   (function(){
+     var v=cts(state.investValor||0);
+     var fatias=[
+      ['🛡️ Renda fixa (reserva)',30,'#12E6D8','Tesouro Selic ou CDB 100% do CDI com liquidez diária — o chão, sai quando precisar'],
+      ['🏢 Fundos imobiliários',25,'#7C6CFF','FIIs de tijolo com vários imóveis — aluguel, muitas vezes todo mês'],
+      ['📈 Ações de dividendos',20,'#FFB84D','Empresa que dá lucro e não deve demais — uma parte do lucro pra você'],
+      ['🥇 Ouro',10,'#FFD84D','ETF de ouro — reserva de valor, não paga renda'],
+      ['🌍 Exterior',10,'#4DA3FF','BDR ou ETF internacional — ajuda se o Brasil vai mal e o dólar sobe'],
+      ['🚀 Risco',5,'#FF6C8A','Bitcoin e afins — pode subir ou cair muito, fatia pequena de propósito']];
+     return '<section class="card"><h2>📈 Investimentos — Carteira do Mínimo</h2>'+
+      '<p class="small muted" style="margin:6px 0 12px">Coloca quanto você tem para investir e eu divido nas 6 fatias do vídeo. Exemplo educativo, não é recomendação.</p>'+
+      '<div class="field"><label for="invest-valor">Valor para investir (R$)</label>'+
+      '<input id="invest-valor" data-f="invest" inputmode="decimal" value="'+(state.investValor||'')+'" placeholder="Ex.: 174,30"></div>'+
+      (v>0?(function(){
+        var sel=ui.investSel!=null?ui.investSel:0,acc=0,C=2*Math.PI*80;
+        var donut='<svg viewBox="0 0 200 200" style="width:230px;max-width:80vw;display:block;margin:8px auto" role="img" aria-label="Pizza da carteira">'+
+         fatias.map(function(f,i){
+           var len=C*f[1]/100,off=-C*acc/100;acc+=f[1];
+           return '<circle cx="100" cy="100" r="80" fill="none" stroke="'+f[2]+'" stroke-width="'+(i===sel?44:34)+'" '+
+            'stroke-dasharray="'+Math.max(len-3,1)+' '+C+'" stroke-dashoffset="'+off+'" transform="rotate(-90 100 100)" '+
+            'data-a="invest-sel" data-v="'+i+'" style="cursor:pointer;opacity:'+(i===sel?1:.55)+'"><title>'+f[0]+' '+f[1]+'%</title></circle>'}).join('')+
+         '<text x="100" y="96" text-anchor="middle" fill="var(--ink)" font-size="15" font-weight="700">'+fatias[sel][1]+'%</text>'+
+         '<text x="100" y="118" text-anchor="middle" fill="var(--ink)" font-size="14" font-weight="600">'+M(Math.round(v*fatias[sel][1]/100))+'</text></svg>';
+        var det='<div style="background:rgba(18,230,216,.08);border:1px solid rgba(18,230,216,.3);border-radius:16px;padding:14px 16px;margin-top:6px">'+
+         '<b>'+fatias[sel][0]+' · '+fatias[sel][1]+'% · '+M(Math.round(v*fatias[sel][1]/100))+'</b>'+
+         '<p class="small muted" style="margin-top:6px">Onde investir: '+fatias[sel][3]+'</p></div>';
+        return donut+det;
+      })()+
+        '<p class="small muted" style="margin-top:14px;text-align:center">Toca numa fatia para ver onde investir.<br>Regras: todo mês sem pular · tudo que a carteira pagar volta pra ela · dinheiro novo vai pra fatia mais atrasada · nada de dica quente.</p>'
+       :'<p class="small muted">Ex.: R$ 174,30/mês (10% do mínimo) = R$ 2.091,60 no ano.</p>')+
+      '</section>';
+   })()+
    '<section class="card"><h2>Onde foi o dinheiro</h2>'+
    (function(){var cs=categoriasMes();var tot=sum(cs,function(c){return c.v});
      return cs.length?cs.slice(0,5).map(function(c){return '<div style="margin-top:12px"><div class="row small"><span><b>'+esc(c.cat)+'</b></span>'+
@@ -823,6 +855,7 @@ var A={
   tab:function(t){ui.tab=t.dataset.v;render()},
   perfil:function(t){ui.perfil=t.dataset.v;render()},
   'div-aba':function(t){ui.divAba=t.dataset.v;render()},
+  'invest-sel':function(t){ui.investSel=+t.dataset.v;render()},
   'venc-nav':function(t){ui.ym=+t.dataset.v===0?curYM():addYM(ui.ym,+t.dataset.v);render()},
   'venc-month':function(t){ui.ym=t.dataset.v;render()},
   grafico:function(t){ui.grafico=t.dataset.v;ui.ym=t.dataset.v;render()},
@@ -1023,6 +1056,9 @@ document.addEventListener('change',function(e){
       }catch(err){toast('Esse arquivo não parece um backup do Respira. Nada foi alterado.')}
     };
     reader.readAsText(file);return;
+  }
+  if(e.target.dataset&&e.target.dataset.f==='invest'){
+    state.investValor=money(e.target.value);demo=false;save();render();return;
   }
   if(e.target.dataset&&e.target.dataset.f==='verba'){
     if(ui.perfil==='esposa')state.esposa.verba=money(e.target.value);else state.verba=money(e.target.value);
