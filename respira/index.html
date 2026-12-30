@@ -732,14 +732,11 @@ function viewMais(){
    (function(){
      var v=cts(state.investValor||0);
      var fatias=[
-      ['🛡️ Renda fixa (reserva)',30,'#12E6D8','Tesouro Selic ou CDB 100% do CDI com liquidez diária — o chão, sai quando precisar'],
-      ['🏢 Fundos imobiliários',25,'#7C6CFF','FIIs de tijolo com vários imóveis — aluguel, muitas vezes todo mês'],
-      ['📈 Ações de dividendos',20,'#FFB84D','Empresa que dá lucro e não deve demais — uma parte do lucro pra você'],
-      ['🥇 Ouro',10,'#FFD84D','ETF de ouro — reserva de valor, não paga renda'],
-      ['🌍 Exterior',10,'#4DA3FF','BDR ou ETF internacional — ajuda se o Brasil vai mal e o dólar sobe'],
-      ['🚀 Risco',5,'#FF6C8A','Bitcoin e afins — pode subir ou cair muito, fatia pequena de propósito']];
+      ['🛡️ Reserva de emergência',40,'#12E6D8','Tesouro Selic ou CDB 100% do CDI com liquidez diária — o chão, sai quando precisar'],
+      ['🏢 Fundos imobiliários',30,'#7C6CFF','FIIs de tijolo com vários imóveis — aluguel, muitas vezes todo mês'],
+      ['📈 Ações de dividendos',30,'#FFB84D','Empresa que dá lucro e não deve demais — uma parte do lucro pra você']];
      return '<section class="card"><h2>📈 Investimentos — Carteira do Mínimo</h2>'+
-      '<p class="small muted" style="margin:6px 0 12px">Coloca quanto você tem para investir e eu divido nas 6 fatias do vídeo. Exemplo educativo, não é recomendação.</p>'+
+      '<p class="small muted" style="margin:6px 0 12px">Coloca quanto você tem para investir e eu divido em reserva, fundos imobiliários e ações. Exemplo educativo, não é recomendação.</p>'+
       '<div class="field"><label for="invest-valor">Valor para investir (R$)</label>'+
       '<input id="invest-valor" data-f="invest" inputmode="decimal" value="'+(state.investValor||'')+'" placeholder="Ex.: 174,30"></div>'+
       (v>0?(function(){
