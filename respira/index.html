@@ -940,6 +940,9 @@ function viewMais(){
    '<button class="btn primary block" data-a="relatorio">Compartilhar resumo do mês</button>'+
    '<button class="btn block" style="margin-top:10px" data-a="lembretes">Baixar lembretes (.ics)</button></section>'+
    tabelaHtml()+
+   '<section class="card"><h2>✉️ Enviar resumo para a Muse</h2>'+
+   '<p class="small muted" style="margin:6px 0 12px">Monta um resumo do mês, das dívidas e da tabela do terreno, e abre o compartilhar para você mandar para a Muse. Nada sai do aparelho sem você tocar.</p>'+
+   '<button class="btn primary block" data-a="resumo-muse">Enviar resumo para a Muse</button></section>'+
    '<section class="card"><h2>☁️ Nuvem e sincronização</h2>'+
    cloudCardHtml()+
    '</section>'+
@@ -1064,6 +1067,24 @@ var A={
     state.tx.push({id:uid(),tipo:'receita',desc:'Diárias · '+g.nome,valor:g.total/100,cat:'Renda extra',
       mes:g.payDate.slice(0,7),dia:+g.payDate.slice(8,10),rec:false,meses:0,dv:'diarias:'+g.key,dvIds:(g.ids||[]).slice(),pg:{}});
     demo=false;save();render();toast('Receita importada: '+M(g.total));
+  },
+  'resumo-muse':function(){
+    var ym=curYM(),B=vencimentos(ym),p=plano();
+    var vals=tabelaValores(),pint=tabelaPintados(),guardado=0,n=0;
+    vals.forEach(function(v,i){if(pint[i]){guardado+=v;n++}});
+    var quitadas=(state.debts||[]).filter(function(d){return d.quitada}).length;
+    var esposa=(state.esposa&&state.esposa.debts)||[];
+    var espTotal=esposa.filter(function(d){return !d.quitada}).reduce(function(s,d){return s+(d.quit||0)},0);
+    var txt='Muse, resumo do meu Respira ('+monthLabel(ym)+'):\n'+
+      '- Entra '+M(B[10].entra+B[20].entra)+' · contas '+M(B[10].contas+B[20].contas)+'\n'+
+      '- Dia 10: '+(B[10].sobra<0?('faltam '+M(-B[10].sobra)+' para cobrir'):('coberto, sobra '+M(B[10].sobra)))+'\n'+
+      '- Dia 20: '+(B[20].sobra<0?('faltam '+M(-B[20].sobra)+' para cobrir'):('coberto, sobra '+M(B[20].sobra)))+'\n'+
+      '- Dívidas para limpar meu nome: '+M(p.total)+' (cobrado '+M(p.cobrado)+', economia '+M(p.cobrado-p.total)+'); já quitei '+quitadas+'\n'+
+      (espTotal?'- Dívidas da Inayane para quitar: '+M(espTotal)+'\n':'')+
+      '- Tabela do terreno: guardei '+M(cts(guardado))+' de '+M(cts(TABELA_META))+' ('+n+' de '+vals.length+' quadradinhos), meta até 31/07/2027\n'+
+      'Marca meus pontos no Painel 2027 e me diz como estou.';
+    if(navigator.share)navigator.share({title:'Resumo para a Muse',text:txt}).catch(function(){});
+    else if(navigator.clipboard)navigator.clipboard.writeText(txt).then(function(){toast('Resumo copiado. Cola na conversa com a Muse.')});
   },
   relatorio:function(){
     var B=vencimentos(curYM()),p=plano();
