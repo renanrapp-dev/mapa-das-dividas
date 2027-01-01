@@ -162,6 +162,183 @@ html{scroll-behavior:smooth}
 <div id="sheet"></div>
 <div id="toast"></div>
 <script>
+/* Nuvem do Respira (Firebase): login opcional e sincronização do estado.
+   Sem login ou sem internet, o app funciona 100% offline como sempre.
+   O SDK só é carregado sob demanda, via CDN, para não pesar nem quebrar o offline.
+   Regras do Firestore (publicadas pelo dono do projeto): só o usuário logado
+   lê/escreve em usuarios/{uid}/**. Documento: usuarios/{uid}/apps/respira. */
+(function () {
+  'use strict';
+  const CONFIG = {
+    apiKey: 'AIzaSyBl3IsEcQctUHGDwdQXeQ5VwzFhUMma1yk',
+    authDomain: 'apps-renan1.firebaseapp.com',
+    projectId: 'apps-renan1',
+    storageBucket: 'apps-renan1.firebasestorage.app',
+    messagingSenderId: '977513667939',
+    appId: '1:977513667939:web:d515a9ba186d7720384756'
+  };
+  const SDK = 'https://www.gstatic.com/firebasejs/10.14.1/';
+  const META_KEY = 'respira.cloud.v1'; // {uid, email, lastSyncAt, lastChangeAt}
+  const BACKUP_KEY = 'mapa-dividas-v1.antes-da-nuvem';
+
+  /* Decisão de sincronização (pura, testável):
+     localAt/cloudAt = carimbos (ms) da última alteração de cada lado;
+     hasLocal/hasCloud = existe dado de verdade (empresas ou lançamentos).
+     Retorna: 'upload' (local vence), 'download' (nuvem vence), 'same' (nada a fazer). */
+  function decideSync(localAt, cloudAt, hasLocal, hasCloud) {
+    if (!hasCloud && !hasLocal) return 'same';
+    if (!hasCloud) return 'upload';          // primeira subida: cópia do aparelho
+    if (!hasLocal) return 'download';        // aparelho novo/vazio: baixa da nuvem
+    if ((cloudAt || 0) > (localAt || 0)) return 'download';
+    if ((localAt || 0) > (cloudAt || 0)) return 'upload';
+    return 'same';
+  }
+  const hasData = s => !!(s && ((s.debts || []).length || (s.tx || []).length || ((s.esposa && s.esposa.debts) || []).length));
+
+  let fb = null;          // {auth, db, fns}
+  let user = null;        // usuário logado (ou null)
+  let status = 'sem-login'; // sem-login | sincronizando | sincronizado | offline | erro
+  let statusDetail = '';
+  let hooks = null;       // {getState, setState, isTestMode, onStatus}
+  let pushTimer = null;
+  let applyingRemote = false;
+
+  const meta = () => { try { return JSON.parse(localStorage.getItem(META_KEY)) || {}; } catch (_) { return {}; } };
+  const saveMeta = patch => { try { localStorage.setItem(META_KEY, JSON.stringify(Object.assign(meta(), patch))); } catch (_) { /* ok */ } };
+  function setStatus(s, detail) {
+    status = s; statusDetail = detail || '';
+    if (hooks && hooks.onStatus) { try { hooks.onStatus(status, statusDetail, user); } catch (_) { /* ok */ } }
+  }
+
+  async function loadSdk() {
+    if (fb) return fb;
+    const [appMod, authMod, fsMod] = await Promise.all([
+      import(SDK + 'firebase-app.js'),
+      import(SDK + 'firebase-auth.js'),
+      import(SDK + 'firebase-firestore.js')
+    ]);
+    const app = appMod.initializeApp(CONFIG);
+    fb = {
+      auth: authMod.getAuth(app),
+      db: fsMod.getFirestore(app),
+      fns: { authMod, fsMod }
+    };
+    return fb;
+  }
+  const docRef = () => fb.fns.fsMod.doc(fb.db, 'usuarios', user.uid, 'apps', 'respira');
+
+  const isPreview = () => typeof window !== 'undefined' && window.__PREVIEW__;
+  async function pull() {
+    if (!user || !hooks || hooks.isTestMode() || isPreview()) return;
+    setStatus('sincronizando');
+    try {
+      const snap = await fb.fns.fsMod.getDoc(docRef());
+      const cloud = snap.exists() ? snap.data() : null;
+      const local = hooks.getState();
+      const m = meta();
+      const action = decideSync(m.lastChangeAt || 0, cloud && cloud.updatedAt, hasData(local), !!(cloud && hasData(cloud.data)));
+      if (action === 'download') {
+        // guarda o que estava no aparelho antes de substituir, para nada sumir em silêncio
+        try { localStorage.setItem(BACKUP_KEY, JSON.stringify(local)); } catch (_) { /* ok */ }
+        applyingRemote = true;
+        hooks.setState(cloud.data);
+        applyingRemote = false;
+        saveMeta({ lastChangeAt: cloud.updatedAt || Date.now(), lastSyncAt: Date.now() });
+      } else if (action === 'upload') {
+        await pushNow();
+        return;
+      } else {
+        saveMeta({ lastSyncAt: Date.now() });
+      }
+      setStatus('sincronizado');
+    } catch (e) {
+      setStatus(navigator.onLine === false ? 'offline' : 'erro', String(e && e.message || e));
+    }
+  }
+
+  async function pushNow() {
+    if (!user || !hooks || hooks.isTestMode() || applyingRemote || isPreview()) return;
+    setStatus('sincronizando');
+    try {
+      const now = Date.now();
+      await fb.fns.fsMod.setDoc(docRef(), { data: hooks.getState(), updatedAt: now, app: 'respira' });
+      saveMeta({ lastChangeAt: now, lastSyncAt: now });
+      setStatus('sincronizado');
+    } catch (e) {
+      setStatus(navigator.onLine === false ? 'offline' : 'erro', String(e && e.message || e));
+    }
+  }
+
+  /* Chamado pelo app a cada save() local. */
+  function notifyLocalChange() {
+    if (applyingRemote || (hooks && hooks.isTestMode())) return;
+    saveMeta({ lastChangeAt: Date.now() });
+    if (!user) return;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(pushNow, 1500);
+  }
+
+  async function init(h) {
+    hooks = h;
+    if (isPreview()) { setStatus('sem-login'); return; }
+    // Só carrega o SDK se já houve login neste aparelho, para o uso offline/sem conta ficar leve.
+    if (!meta().uid) { setStatus('sem-login'); return; }
+    try {
+      await loadSdk();
+      fb.fns.authMod.onAuthStateChanged(fb.auth, u => {
+        user = u || null;
+        if (user) { saveMeta({ uid: user.uid, email: user.email }); pull(); }
+        else setStatus('sem-login');
+      });
+    } catch (e) {
+      setStatus('offline', String(e && e.message || e));
+    }
+  }
+
+  async function signIn(email, password) {
+    await loadSdk();
+    const cred = await fb.fns.authMod.signInWithEmailAndPassword(fb.auth, email, password);
+    user = cred.user;
+    saveMeta({ uid: user.uid, email: user.email });
+    await pull();
+    return user;
+  }
+  async function signUp(email, password) {
+    await loadSdk();
+    const cred = await fb.fns.authMod.createUserWithEmailAndPassword(fb.auth, email, password);
+    user = cred.user;
+    saveMeta({ uid: user.uid, email: user.email });
+    await pull();
+    return user;
+  }
+  async function signOut() {
+    if (fb) await fb.fns.authMod.signOut(fb.auth);
+    user = null;
+    saveMeta({ uid: null, email: null });
+    setStatus('sem-login');
+  }
+  async function resetPassword(email) {
+    await loadSdk();
+    await fb.fns.authMod.sendPasswordResetEmail(fb.auth, email);
+  }
+  /* Ao voltar para o app: confere se a nuvem tem algo mais novo. */
+  function onVisible() { if (user) pull(); }
+
+  const api = {
+    init, signIn, signUp, signOut, resetPassword, notifyLocalChange, onVisible,
+    syncNow: () => pull(),
+    get status() { return status; },
+    get statusDetail() { return statusDetail; },
+    get user() { return user; },
+    get email() { return (user && user.email) || meta().email || null; },
+    decideSync, hasData, CONFIG
+  };
+  if (typeof window !== 'undefined') window.Cloud = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})();
+
+</script>
+<script>
 "use strict";
 /* Respira — app de dívidas do zero.
    Lê e grava na MESMA chave do Mapa das Dívidas (mapa-dividas-v1),
@@ -211,7 +388,7 @@ try{
   if(raw){state=JSON.parse(raw);state.debts=state.debts||[];state.tx=state.tx||[];state.esposa=state.esposa||{nome:'Inayane',debts:[],verba:''};state.esposa.debts=state.esposa.debts||[]}
   else{state=seed();demo=true}
 }catch(e){state=seed();demo=true}
-function save(){if(demo)return;try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+function save(){if(demo)return;try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}if(window.Cloud)window.Cloud.notifyLocalChange()}
 var toastTimer=null;
 function toast(msg,acao){var t=document.getElementById('toast');
   t.innerHTML='<div class="toast">'+esc(msg)+(acao?' <button data-a="toast-acao" style="background:none;border:0;color:var(--cyan);font:700 14px var(--fb);cursor:pointer;padding:2px 6px">'+esc(acao)+'</button>':'')+'</div>';
@@ -758,16 +935,32 @@ function viewMais(){
        :'<p class="small muted">Ex.: R$ 174,30/mês (10% do mínimo) = R$ 2.091,60 no ano.</p>')+
       '</section>';
    })()+
-   '<section class="card"><h2>Onde foi o dinheiro</h2>'+
-   (function(){var cs=categoriasMes();var tot=sum(cs,function(c){return c.v});
-     return cs.length?cs.slice(0,5).map(function(c){return '<div style="margin-top:12px"><div class="row small"><span><b>'+esc(c.cat)+'</b></span>'+
-      '<span class="num">'+M(c.v)+' · '+Math.round(tot?c.v/tot*100:0)+'%</span></div>'+
-      '<div class="bar" style="margin-top:6px"><i style="width:'+(tot?c.v/tot*100:0)+'%" class="gold"></i></div></div>'}).join('')
-      :'<p class="small muted" style="margin-top:6px">Sem gastos lançados neste mês.</p>'})()+'</section>'+
+   (function(){
+     var cs=categoriasMes(),tot=sum(cs,function(c){return c.v});
+     var cores=['#12E6D8','#7C6CFF','#FFB84D','#4DA3FF','#FF6C8A','#7DFF9A','#FFD84D','#B48CFF'];
+     var sel=Math.min(ui.catSel||0,Math.max(cs.length-1,0)),acc=0,C=2*Math.PI*80;
+     if(!cs.length)return '<section class="card"><h2>Onde foi o dinheiro</h2><p class="small muted" style="margin-top:6px">Sem gastos lançados neste mês.</p></section>';
+     return '<section class="card"><h2>Onde foi o dinheiro</h2>'+
+      '<svg viewBox="0 0 200 200" style="width:230px;max-width:80vw;display:block;margin:8px auto" role="img" aria-label="Pizza dos gastos">'+
+      cs.map(function(c,i){var pct=tot?c.v/tot*100:0,len=C*pct/100,off=-C*acc/100;acc+=pct;
+        return '<circle cx="100" cy="100" r="80" fill="none" stroke="'+cores[i%cores.length]+'" stroke-width="'+(i===sel?44:34)+'" '+
+         'stroke-dasharray="'+Math.max(len-3,1)+' '+C+'" stroke-dashoffset="'+off+'" transform="rotate(-90 100 100)" '+
+         'data-a="cat-sel" data-v="'+i+'" style="cursor:pointer;opacity:'+(i===sel?1:.55)+'"><title>'+esc(c.cat)+'</title></circle>'}).join('')+
+      '<text x="100" y="96" text-anchor="middle" fill="var(--ink)" font-size="15" font-weight="700">'+Math.round(tot?cs[sel].v/tot*100:0)+'%</text>'+
+      '<text x="100" y="118" text-anchor="middle" fill="var(--ink)" font-size="14" font-weight="600">'+M(cs[sel].v)+'</text></svg>'+
+      '<p style="text-align:center"><b>'+esc(cs[sel].cat)+'</b></p>'+
+      cs.map(function(c,i){return '<div class="row small" data-a="cat-sel" data-v="'+i+'" style="padding:8px 0;cursor:pointer;opacity:'+(i===sel?1:.7)+'">'+
+        '<span><i style="display:inline-block;width:12px;height:12px;border-radius:4px;background:'+cores[i%cores.length]+';margin-right:8px"></i><b>'+esc(c.cat)+'</b></span>'+
+        '<span class="num">'+M(c.v)+' · '+Math.round(tot?c.v/tot*100:0)+'%</span></div>'}).join('')+
+      '</section>';
+   })()+
    '<section class="card"><h2>Relatório e lembretes</h2><p class="small muted" style="margin:6px 0 14px">'+
    'Resumo do mês para compartilhar e lembretes dos vencimentos no calendário do celular.</p>'+
    '<button class="btn primary block" data-a="relatorio">Compartilhar resumo do mês</button>'+
    '<button class="btn block" style="margin-top:10px" data-a="lembretes">Baixar lembretes (.ics)</button></section>'+
+   '<section class="card"><h2>☁️ Nuvem e sincronização</h2>'+
+   cloudCardHtml()+
+   '</section>'+
    '<section class="card"><h2>Backup</h2>'+
    (function(){var bd=backupDias();
      if(bd===null)return '<p style="margin:10px 0 14px"><span class="pill warn">nenhum backup baixado ainda</span></p>'+
@@ -853,6 +1046,7 @@ var A={
   perfil:function(t){ui.perfil=t.dataset.v;render()},
   'div-aba':function(t){ui.divAba=t.dataset.v;render()},
   'invest-sel':function(t){ui.investSel=+t.dataset.v;render()},
+  'cat-sel':function(t){ui.catSel=+t.dataset.v;render()},
   'venc-nav':function(t){ui.ym=+t.dataset.v===0?curYM():addYM(ui.ym,+t.dataset.v);render()},
   'venc-month':function(t){ui.ym=t.dataset.v;render()},
   grafico:function(t){ui.grafico=t.dataset.v;ui.ym=t.dataset.v;render()},
@@ -1007,6 +1201,17 @@ var A={
     if(ui.perfil==='esposa')state.esposa.debts=state.esposa.debts.filter(function(x){return x.id!==ui.sheet.id});else state.debts=state.debts.filter(function(x){return x.id!==ui.sheet.id});
     demo=false;save();closeSheet();render();toast('Dívida apagada');
   },
+  'cloud-in':function(){cloudGo(window.Cloud.signIn)},
+  'cloud-up':function(){cloudGo(window.Cloud.signUp)},
+  'cloud-reset':function(){
+    var email=((document.getElementById('cloud-email')||{}).value||'').trim();
+    var err=document.getElementById('cloud-err');
+    if(!email){if(err)err.textContent='Digite seu e-mail para receber o link de redefinir a senha.';return}
+    window.Cloud.resetPassword(email).then(function(){toast('Link enviado para o seu e-mail')})
+     .catch(function(e){var el=document.getElementById('cloud-err');if(el)el.textContent=cloudFriendly(e)});
+  },
+  'cloud-sync':function(){window.Cloud.syncNow().then(function(){render();toast('Sincronização conferida')})},
+  'cloud-out':function(){window.Cloud.signOut().then(function(){render();toast('Você saiu da conta neste aparelho')})},
   restore:function(){document.getElementById('restore-file').click()},
   backup:function(){
     if(!demo){state.ultimoBackup=new Date().toISOString().slice(0,10);save()}
@@ -1101,10 +1306,66 @@ document.addEventListener('touchend',function(e){
   ui.grafico=ui.ym;
   render();
 },{passive:true});
+/* ---------- nuvem (Firebase) ---------- */
+function cloudLabel(){
+  if(!window.Cloud)return 'Entrar para sincronizar entre aparelhos';
+  var st=window.Cloud.status;
+  if(st==='sincronizado')return 'Sincronizado · '+(window.Cloud.email||'');
+  if(st==='sincronizando')return 'Sincronizando…';
+  if(st==='offline')return 'Sem internet — sincroniza quando voltar';
+  if(st==='erro')return 'Não consegui sincronizar agora';
+  return window.Cloud.email?('Conta '+window.Cloud.email):'Entrar para sincronizar entre aparelhos';
+}
+function cloudCardHtml(){
+  if(window.Cloud&&window.Cloud.user){
+    return '<p style="margin:10px 0 6px"><span class="pill ok">'+esc(cloudLabel())+'</span></p>'+
+     '<p class="small muted" style="margin:0 0 14px">Suas dívidas e contas sobem para a sua conta e aparecem em qualquer aparelho onde você entrar com o mesmo e-mail e senha do Diárias. Sem internet, o app continua funcionando e sincroniza quando a conexão voltar.</p>'+
+     '<button class="btn primary block" data-a="cloud-sync">Sincronizar agora</button>'+
+     '<button class="btn block" style="margin-top:10px" data-a="cloud-out">Sair da conta neste aparelho</button>';
+  }
+  return '<p class="small muted" style="margin:6px 0 14px">Entre com o mesmo e-mail e senha do Diárias para guardar suas dívidas e contas na nuvem e usar o Respira em outro aparelho. Sem conta, o app continua funcionando só neste aparelho, como sempre.</p>'+
+   '<div class="field"><label for="cloud-email">E-mail</label><input id="cloud-email" type="email" autocomplete="email" placeholder="seu@email.com"></div>'+
+   '<div class="field"><label for="cloud-pass">Senha</label><input id="cloud-pass" type="password" autocomplete="current-password" placeholder="Sua senha"></div>'+
+   '<p id="cloud-err" class="small" style="color:var(--bad);margin:6px 0"></p>'+
+   '<button class="btn primary block" data-a="cloud-in">Entrar</button>'+
+   '<button class="btn block" style="margin-top:10px" data-a="cloud-up">Criar conta</button>'+
+   '<button class="btn block" style="margin-top:10px" data-a="cloud-reset">Esqueci minha senha</button>';
+}
+function cloudFriendly(e){
+  var m=String(e&&e.code||e&&e.message||e);
+  if(/wrong-password|invalid-credential|user-not-found/.test(m))return 'E-mail ou senha não conferem. Se ainda não tem conta, toque em "Criar conta".';
+  if(/email-already-in-use/.test(m))return 'Esse e-mail já tem conta. Toque em "Entrar".';
+  if(/weak-password/.test(m))return 'Senha fraca: use pelo menos 6 caracteres.';
+  if(/invalid-email/.test(m))return 'Confira o e-mail digitado.';
+  if(/network/.test(m))return 'Sem internet agora. Tente de novo quando a conexão voltar.';
+  return 'Não deu certo agora. Tente de novo em instantes.';
+}
+function cloudGo(fn){
+  if(demo){toast('Nuvem fica desligada nos dados de exemplo.');return}
+  var email=(document.getElementById('cloud-email')||{}).value||'';
+  var pass=(document.getElementById('cloud-pass')||{}).value||'';
+  var err=document.getElementById('cloud-err');if(err)err.textContent='Conectando…';
+  fn(email.trim(),pass).then(function(){toast('Conta conectada — sincronizando seus dados');render()})
+   .catch(function(e){var el=document.getElementById('cloud-err');if(el)el.textContent=cloudFriendly(e)});
+}
+
 sincronizarDiarias();
 render();
 document.addEventListener('visibilitychange',function(){
-  if(!document.hidden&&sincronizarDiarias())render();
+  if(document.hidden)return;if(window.Cloud)window.Cloud.onVisible();if(sincronizarDiarias())render();
+});
+
+if(window.Cloud)window.Cloud.init({
+  getState:function(){return state},
+  setState:function(data){
+    state=data;state.debts=state.debts||[];state.tx=state.tx||[];
+    state.esposa=state.esposa||{nome:'Inayane',debts:[],verba:''};state.esposa.debts=state.esposa.debts||[];
+    demo=false;
+    try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}
+    sincronizarDiarias();render();toast('Dados atualizados da nuvem');
+  },
+  isTestMode:function(){return demo},
+  onStatus:function(){if(ui.tab==='mais')render()}
 });
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){})}
 </script>
