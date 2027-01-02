@@ -935,28 +935,13 @@ function viewMais(){
        :'<p class="small muted">Ex.: R$ 174,30/mês (10% do mínimo) = R$ 2.091,60 no ano.</p>')+
       '</section>';
    })()+
-   '<section class="card"><h2>Relatório e lembretes</h2><p class="small muted" style="margin:6px 0 14px">'+
-   'Resumo do mês para compartilhar e lembretes dos vencimentos no calendário do celular.</p>'+
-   '<button class="btn primary block" data-a="relatorio">Compartilhar resumo do mês</button>'+
-   '<button class="btn block" style="margin-top:10px" data-a="lembretes">Baixar lembretes (.ics)</button></section>'+
-   tabelaHtml()+
+tabelaHtml()+
    '<section class="card"><h2>✉️ Enviar resumo para a Muse</h2>'+
    '<p class="small muted" style="margin:6px 0 12px">Monta um resumo do mês, das dívidas e da tabela do terreno, e abre o compartilhar para você mandar para a Muse. Nada sai do aparelho sem você tocar.</p>'+
    '<button class="btn primary block" data-a="resumo-muse">Enviar resumo para a Muse</button></section>'+
    '<section class="card"><h2>☁️ Nuvem e sincronização</h2>'+
    cloudCardHtml()+
    '</section>'+
-   '<section class="card"><h2>Backup</h2>'+
-   (function(){var bd=backupDias();
-     if(bd===null)return '<p style="margin:10px 0 14px"><span class="pill warn">nenhum backup baixado ainda</span></p>'+
-      '<p class="small muted" style="margin:0 0 14px">Seus dados moram só neste aparelho. Baixa uma cópia em arquivo e guarda onde quiser — é o que te salva se o celular quebrar.</p>';
-     var quando=bd===0?'hoje':(bd===1?'ontem':'há '+bd+' dias');
-     return '<p style="margin:10px 0 14px"><span class="pill '+(bd>7?'warn':'ok')+'">último backup '+quando+'</span></p>'+
-      (bd>7?'<p class="small muted" style="margin:0 0 14px">Passou de uma semana. Baixa um novo para não correr risco.</p>':'');
-   })()+
-   '<button class="btn primary block" data-a="backup">Baixar backup agora</button>'+
-   '<button class="btn block" style="margin-top:10px" data-a="restore">Restaurar de um backup</button>'+
-   '<input type="file" id="restore-file" accept="application/json,.json" hidden></section>'+
    '<section class="card"><h2>A ideia</h2><p class="small muted" style="margin-top:6px">'+
    'Sua vida financeira tem dois respiros por mês: dia 10 e dia 20. '+
    'O Respira mostra só isso, sem poluição — quanto entra, o que vence e quanto sobra.</p></section>';
